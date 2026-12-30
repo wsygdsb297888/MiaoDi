@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>喵递 · 像素邮局控制台</title>
+    <style>
+        :root {
+            --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif;
+            --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+        }
+        :root, [data-theme="dark"] {
+            --bg: #1B1F3B; --card: #2D3561; --card2: #353F73; --paper: #1B1F3B;
+            --ink: #0E1124; --line: #485394; --text: #FFF3D6; --sub: #A8B4E8;
+            --accent: #F4A261; --gold: #FFD166; --red: #E63946; --green: #52B788;
+            --sky1: #20264B; --sky2: #323C73; --hill: #232A52; --hill2: #2E3A5E;
+        }
+        [data-theme="light"] {
+            --bg: #F4E5C8; --card: #FFF8E8; --card2: #F7E7C6; --paper: #FFFDF6;
+            --ink: #3A2A2B; --line: #D8C29A; --text: #3A2A2B; --sub: #8A6B52;
+            --accent: #F4A261; --gold: #E09F1F; --red: #E63946; --green: #2D8A63;
+            --sky1: #8FD3FF; --sky2: #CFF0FF; --hill: #8CC98B; --hill2: #6FB37A;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: var(--font-ui);
+            background: var(--bg); color: var(--text); min-height: 100vh;
+            display: flex; justify-content: center; align-items: flex-start;
+            padding: 24px 14px 32px;
+            background-image: radial-gradient(var(--card) 1.5px, transparent 1.5px);
+            background-size: 24px 24px;
+        }
+        body::after {
+            content: ''; position: fixed; inset: 0; pointer-events: none;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,.045) 0 1px, transparent 1px 3px);
+        }
+        .px-card {
+            background: var(--card); border: 3px solid var(--ink);
+            box-shadow: 0 5px 0 var(--ink), inset 0 -3px 0 rgba(0,0,0,.18);
+            border-radius: 0;
+        }
+        .px-btn {
+            font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+            background: var(--card2); color: var(--text); border: 3px solid var(--ink);
+            box-shadow: 0 4px 0 var(--ink); padding: 10px 14px; border-radius: 0;
+            transition: transform .06s steps(2), box-shadow .06s steps(2);
+        }
+        .px-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+        .px-btn.primary { background: var(--accent); color: #2B1B12; }
+        .px-btn.small { padding: 6px 10px; font-size: 12px; border-width: 2px; box-shadow: 0 3px 0 var(--ink); }
+
+        .desk { width: 100%; max-width: 470px; position: relative; z-index: 1; display: flex; flex-direction: column; gap: 14px; }
+
+        .topbar { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; }
+        .title { font-size: 20px; font-weight: 700; letter-spacing: 3px; }
+        .subtitle { font-size: 10px; color: var(--sub); letter-spacing: 1.5px; margin-top: 2px; }
+
+        /* 像素舞台 */
+        .stage { height: 142px; position: relative; overflow: hidden; }
+        .stage-sky { position: absolute; inset: 0; background: linear-gradient(180deg, var(--sky1), var(--sky2)); }
+        #catCanvas { position: absolute; left: 0; bottom: 8px; image-rendering: pixelated; }
+        .pill {
+            position: absolute; left: 10px; top: 10px; font-size: 11px; font-weight: 700;
+            background: rgba(14,17,36,.8); color: #FFD166; border: 2px solid #0E1124; padding: 4px 8px;
+        }
+        .clients-pill {
+            position: absolute; right: 10px; bottom: 10px; font-size: 11px; font-weight: 700;
+            background: rgba(14,17,36,.8); color: #FFF3D6; border: 2px solid #0E1124; padding: 4px 8px;
+        }
+
+        .body { padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+
+        .conn-bar {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 10px 12px; background: var(--card2); border: 2px solid var(--ink);
+            font-size: 13px; font-weight: 700;
+        }
+        .conn-left { display: flex; align-items: center; gap: 8px; }
+        .led { width: 10px; height: 10px; background: var(--sub); box-shadow: 0 0 0 2px var(--ink); }
+        .conn-bar.on .led { background: var(--green); animation: blink 1.6s steps(2) infinite; }
+        @keyframes blink { 50% { opacity: .3; } }
+
+        .pair-row { display: flex; gap: 12px; align-items: stretch; }
+        .code-panel {
+            flex: 1; background: #141830; border: 3px solid var(--ink); padding: 12px 8px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0;
+        }
+        .code-label { font-size: 11px; color: #A8B4E8; letter-spacing: 2px; margin-bottom: 8px; font-weight: 700; }
+        #codeCanvas { image-rendering: pixelated; max-width: 100%; height: 48px; }
+        .code-off { font-size: 22px; font-weight: 700; color: #FFD166; padding: 8px 0; }
+        .code-hint { font-size: 10px; color: #A8B4E8; margin-top: 8px; }
+
+        .qr-panel {
+            width: 158px; background: #FFF6E5; border: 3px solid var(--ink); padding: 8px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .qr-frame { width: 130px; height: 130px; background: #fff; display: flex; align-items: center; justify-content: center; border: 2px solid #33242B; }
+        .qr-frame img { width: 124px; height: 124px; display: block; image-rendering: pixelated; }
+        .qr-hint { font-size: 10px; color: #5A4636; margin-top: 6px; font-weight: 700; text-align: center; }
+
+        .label { font-size: 11px; color: var(--sub); font-weight: 700; margin-bottom: 6px; letter-spacing: 1px; }
+        .addr-row { display: flex; gap: 8px; align-items: stretch; }
+        .addr-box {
+            flex: 1; background: var(--paper); border: 3px solid var(--ink); padding: 10px 10px;
+            font-size: 14px; font-weight: 700; color: var(--text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+            user-select: all; min-width: 0;
+        }
+        .ip-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .ip-tabs:empty { display: none; }
+        .ip-tab {
+            font-family: var(--font-mono); font-size: 11px; font-weight: 700; cursor: pointer;
+            background: var(--card2); color: var(--sub); border: 2px solid var(--ink); padding: 4px 7px;
+        }
+        .ip-tab.active { background: var(--accent); color: #2B1B12; }
+
+        .tip { font-size: 11px; color: var(--sub); line-height: 1.7; }
+        .tip b { color: var(--accent); }
+
+        .toast { min-height: 18px; font-size: 12px; font-weight: 700; color: var(--green); text-align: center; }
+    </style>
+</head>
+<body>
+<div class="desk">
+    <header class="topbar px-card">
+        <div>
+            <div class="title">喵递控制台</div>
+            <div class="subtitle">MIAODI PIXEL POST OFFICE</div>
+        </div>
+        <button class="px-btn small" id="themeBtn">昼夜</button>
+    </header>
+
+    <section class="stage px-card">
+        <div class="stage-sky"></div>
+        <svg style="position:absolute;left:0;right:0;bottom:0;width:100%;height:100%;image-rendering:pixelated" viewBox="0 0 160 80" preserveAspectRatio="none" shape-rendering="crispEdges">
+            <path fill="var(--hill)" d="M0 50h12v-4h8v-6h10v4h10v8h14v-6h8v-8h10v-6h8v6h10v10h14v-4h10v-6h12v6h12v4h12v28H0z"/>
+            <path fill="var(--hill2)" d="M0 60h20v-3h26v2h30v-2h34v3h50v20H0z"/>
+        </svg>
+        <div class="pill" id="stageLabel">喵递邮局值班中</div>
+        <canvas id="catCanvas" width="47" height="24"></canvas>
+        <div class="clients-pill" id="clientsPill">0 台设备在线</div>
+    </section>
+
+    <main class="body px-card">
+        <div class="conn-bar" id="connBar">
+            <div class="conn-left"><span class="led"></span><span id="connText">等待手机连接…</span></div>
+            <span style="font-size:11px;color:var(--sub)">同一 Wi-Fi</span>
+        </div>
+
+        <div class="pair-row">
+            <div class="code-panel" id="codePanel">
+                <div class="code-label">连接口令</div>
+                <canvas id="codeCanvas" width="240" height="40"></canvas>
+                <div class="code-off" id="codeOff" style="display:none">免认证</div>
+                <div class="code-hint">手机输入口令 · 或扫码直连</div>
+            </div>
+            <div class="qr-panel">
+                <div class="qr-frame"><img id="qr" alt="二维码"></div>
+                <div class="qr-hint" id="qrHint">扫一扫免输口令</div>
+            </div>
+        </div>
+
+        <div>
+            <div class="label">手机访问地址（多网卡可点下方 IP 换二维码）</div>
+            <div class="addr-row">
+                <div class="addr-box" id="addr">…</div>
+                <button class="px-btn primary" id="copyBtn">复制</button>
+            </div>
+            <div class="ip-tabs" id="ipTabs"></div>
+        </div>
+
+        <button class="px-btn" id="refreshBtn">换一张新二维码（旧码作废）</button>
+        <div class="toast" id="toast"></div>
+
+        <div class="tip">
+            · 电脑上先<b>点一下要输入文字的窗口</b>（微信 / Word 光标闪烁处）<br>
+            · 手机打字或语音，文字实时飞到电脑光标处；电脑敲键盘会自动「翻篇」<br>
+            · 电脑按 <b>F9</b> 清空手机输入框并收起键盘；关闭本网页不影响后台服务
+        </div>
+    </main>
+</div>
+
+<script>
+// ---------- 5×7 像素点阵数字（街机口令牌） ----------
+const DIGITS = {
+    '0': ['01110','10001','10011','10101','11001','10001','01110'],
+    '1': ['00100','01100','00100','00100','00100','00100','01110'],
+    '2': ['01110','10001','00001','00010','00100','01000','11111'],
+    '3': ['11110','00001','00001','01110','00001','00001','11110'],
+    '4': ['00010','00110','01010','10010','11111','00010','00010'],
+    '5': ['11111','10000','11110','00001','00001','10001','01110'],
+    '6': ['00110','01000','10000','11110','10001','10001','01110'],
+    '7': ['11111','00001','00010','00100','01000','01000','01000'],
+    '8': ['01110','10001','10001','01110','10001','10001','01110'],
+    '9': ['01110','10001','10001','01111','00001','00010','01100'],
+    '-': ['00000','00000','00000','11111','00000','00000','00000']
+};
+function drawPixelCode(text) {
+    const cvs = document.getElementById('codeCanvas');
+    const ctx = cvs.getContext('2d');
+    const chars = String(text).split('');
+    const w = chars.length * 6 * 4 + 16, h = 40;
+    cvs.width = w;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#FFD166';
+    chars.forEach((ch, i) => {
+        const g = DIGITS[ch] || DIGITS['-'];
+        for (let y = 0; y < 7; y++) for (let x = 0; x < 5; x++) {
+            if (g[y][x] === '1') ctx.fillRect(8 + (i * 6 + x) * 4, 4 + y * 4, 4, 4);
+        }
+    });
+}
+
+// ---------- 像素猫（与手机端同款：LuizMelo CC0 Cat 1 橘猫 + 1px 深描边 + 叼信） ----------
+const CAT_W = 43, CAT_H = 25, CAT_CSS_SCALE = 4;
+const CAT_DPR = window.devicePixelRatio || 1;
+const U = Math.max(1, Math.round(CAT_CSS_SCALE * CAT_DPR));
+const CAT_SHEETS = {
+    walk: { src: '/sprites/cat-walk.png', frames: 8, hold: 1.6 },
+    happy: { src: '/sprites/cat-meow.png', frames: 4, hold: 2 }
+};
+const CAT_FRAMES = {};
+const catCvs = document.getElementById('catCanvas');
+catCvs.width = CAT_W * U; catCvs.height = CAT_H * U;
+catCvs.style.width = (CAT_W * U / CAT_DPR) + 'px';
+catCvs.style.height = (CAT_H * U / CAT_DPR) + 'px';
+const catCtx = catCvs.getContext('2d'); catCtx.imageSmoothingEnabled = false;
+let catState = 'idle', catTick = 0, lastClients = 0;
+
+function layoutCat() {
+    const parentW = catCvs.parentElement.clientWidth;
+    catCvs.style.left = Math.round((parentW - catCvs.clientWidth) / 2) + 'px';
+}
+window.addEventListener('resize', layoutCat);
+layoutCat();
+
+function prerenderFrames(img, count) {
+    const tmp = document.createElement('canvas');
+    tmp.width = img.width; tmp.height = img.height;
+    const tctx = tmp.getContext('2d');
+    tctx.drawImage(img, 0, 0);
+    const data = tctx.getImageData(0, 0, img.width, img.height).data;
+    const out = [];
+    for (let f = 0; f < count; f++) {
+        const c = document.createElement('canvas');
+        c.width = CAT_W * U; c.height = CAT_H * U;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        for (let y = 0; y < CAT_H; y++) {
+            let x = 0;
+            while (x < CAT_W) {
+                const i = (y * img.width + f * CAT_W + x) * 4;
+                if (data[i + 3] < 128) { x++; continue; }
+                let x2 = x + 1;
+                while (x2 < CAT_W) {
+                    const j = (y * img.width + f * CAT_W + x2) * 4;
+                    if (data[j] !== data[i] || data[j + 1] !== data[i + 1] || data[j + 2] !== data[i + 2] || data[j + 3] !== data[i + 3]) break;
+                    x2++;
+                }
+                ctx.fillStyle = 'rgb(' + data[i] + ',' + data[i + 1] + ',' + data[i + 2] + ')';
+                ctx.fillRect(x * U, y * U, (x2 - x) * U, U);
+                x = x2;
+            }
+        }
+        out.push(c);
+    }
+    return out;
+}
+
+Object.entries(CAT_SHEETS).forEach(([key, def]) => {
+    const img = new Image();
+    img.onload = () => { CAT_FRAMES[key] = prerenderFrames(img, def.frames); loop(); };
+    img.src = def.src;
+});
+
+const HEART_CVS = (function () {
+    const c = document.createElement('canvas');
+    c.width = 7 * U; c.height = 6 * U;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#E63946';
+    ctx.fillRect(1 * U, 0, 2 * U, U); ctx.fillRect(4 * U, 0, 2 * U, U);
+    ctx.fillRect(0, U, 7 * U, 2 * U); ctx.fillRect(U, 3 * U, 5 * U, U);
+    ctx.fillRect(2 * U, 4 * U, 3 * U, U); ctx.fillRect(3 * U, 5 * U, U, U);
+    return c;
+})();
+
+let lastLoopSig = '';
+function loop() {
+    catTick++;
+    const happy = catState === 'happy';
+    const key = happy ? 'happy' : 'walk';
+    const frames = CAT_FRAMES[key];
+    const def = CAT_SHEETS[key];
+    const frame = def && frames ? (Math.floor(catTick / def.hold) % def.frames) : -1;
+    const bounce = happy && catTick % 4 < 2 ? -U : 0;
+    const heartY = happy && catTick % 4 < 3 ? (2 - (catTick % 2)) * U : -1;
+    const sig = key + '|' + frame + '|' + bounce + '|' + heartY;
+    if (sig === lastLoopSig) return;
+    lastLoopSig = sig;
+    catCtx.clearRect(0, 0, catCvs.width, catCvs.height);
+    if (!frames || frame < 0) return;
+    // 待机时叼着信慢慢走；有新设备连上时开心喵喵并冒爱心
+    catCtx.drawImage(frames[frame], 0, bounce);
+    if (happy && heartY >= 0) catCtx.drawImage(HEART_CVS, 34 * U, heartY);
+}
+let catTimer = null;
+function startCatLoop() {
+    if (catTimer) return;
+    loop();
+    catTimer = setInterval(loop, 140);
+}
+function stopCatLoop() {
+    if (catTimer) { clearInterval(catTimer); catTimer = null; }
+}
+startCatLoop();
+
+// ---------- 主题 ----------
+const themeBtn = document.getElementById('themeBtn');
+function curTheme() {
+    const a = document.documentElement.getAttribute('data-theme');
+    if (a === 'light' || a === 'dark') return a;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function applyTheme(t) {
+    const eff = (t === 'light' || t === 'dark') ? t : curTheme();
+    document.documentElement.setAttribute('data-theme', eff);
+}
+(function initTheme() {
+    let s = null; try { s = localStorage.getItem('miaodi_ctrl_theme'); } catch (_) {}
+    applyTheme(s);
+    const h = location.hash.replace('#', '');
+    if (h === 'dark' || h === 'light') applyTheme(h);
+})();
+themeBtn.onclick = () => {
+    const next = curTheme() === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    try { localStorage.setItem('miaodi_ctrl_theme', next); } catch (_) {}
+};
+
+// ---------- 数据轮询 ----------
+const $ = id => document.getElementById(id);
+let lastAddrs = [], lastAddr = '', selectedIP = '';
+let lastIpTabsKey = null, lastCodeText = null;
+function setText(el, v) { const s = String(v); if (el.textContent !== s) el.textContent = s; }
+
+async function refresh() {
+    try {
+        const url = '/__status' + (selectedIP ? ('?ip=' + encodeURIComponent(selectedIP)) : '');
+        const r = await fetch(url, { cache: 'no-store' });
+        const d = await r.json();
+
+        if (d.no_network) {
+            setText($('addr'), '未检测到局域网地址');
+            // 断网时同步清掉缓存地址与 IP 切换标签，避免用户点“复制”仍复制失效的旧 IP
+            lastAddrs = [];
+            lastAddr = '';
+            lastIpTabsKey = null;
+            if ($('ipTabs').children.length) $('ipTabs').innerHTML = '';
+            $('addr').title = '暂无可用地址';
+            $('qr').style.display = 'none';
+            setText($('qrHint'), '请先连接 Wi-Fi 或有线网');
+            setText($('connText'), '未联网 · 手机无法连接');
+            $('connBar').classList.remove('on');
+            setText($('stageLabel'), '断网了 · 猫没方向');
+            catState = 'idle';
+            return;
+        }
+
+        lastAddrs = d.addresses && d.addresses.length ? d.addresses : [d.address];
+        lastAddr = d.address;
+        selectedIP = d.selected_ip || '';
+        setText($('addr'), d.address);
+        $('addr').title = '点击选中复制';
+
+        // 候选 IP 标签：仅当地址集合或选中项变化时重建 DOM，避免每 3 秒清空重插导致闪烁和重排
+        const tabsKey = lastAddrs.join('|') + '@' + (d.selected_ip || '');
+        if (tabsKey !== lastIpTabsKey) {
+            lastIpTabsKey = tabsKey;
+            if (lastAddrs.length > 1) {
+                const frag = document.createDocumentFragment();
+                lastAddrs.forEach(u => {
+                    const ip = u.replace(/^http:\/\//, '').replace(/:\d+$/, '');
+                    const b = document.createElement('button');
+                    b.className = 'ip-tab' + (ip === d.selected_ip ? ' active' : '');
+                    b.textContent = ip;
+                    b.title = '二维码改为指向 ' + u;
+                    b.onclick = () => { selectedIP = ip; refresh(); };
+                    frag.appendChild(b);
+                });
+                $('ipTabs').innerHTML = '';
+                $('ipTabs').appendChild(frag);
+            } else {
+                $('ipTabs').innerHTML = '';
+            }
+        }
+
+        if (d.auth_enabled) {
+            $('codeCanvas').style.display = 'block';
+            $('codeOff').style.display = 'none';
+            if (d.code !== lastCodeText) { lastCodeText = d.code; drawPixelCode(d.code); }
+        } else {
+            $('codeCanvas').style.display = 'none';
+            $('codeOff').style.display = 'block';
+        }
+        if (d.qr_svg && $('qr').getAttribute('src') !== d.qr_svg) $('qr').src = d.qr_svg;
+        $('qr').style.display = 'block';
+        setText($('qrHint'), lastAddrs.length > 1 ? '当前码指向选中 IP' : '扫一扫免输口令');
+
+        if (d.clients > 0) {
+            $('connBar').classList.add('on');
+            setText($('connText'), `已连接 ${d.clients} 台设备`);
+            setText($('clientsPill'), `${d.clients} 台设备在线`);
+            setText($('stageLabel'), '猫在忙着送信 ▸');
+            catState = 'happy';
+        } else {
+            $('connBar').classList.remove('on');
+            setText($('connText'), '等待手机连接…');
+            setText($('clientsPill'), '0 台设备在线');
+            setText($('stageLabel'), '喵递邮局值班中');
+            catState = 'idle';
+        }
+        lastClients = d.clients;
+    } catch (e) { /* 服务重启中 */ }
+}
+
+function showToast(msg) {
+    $('toast').textContent = msg;
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { $('toast').textContent = ''; }, 2200);
+}
+
+function copyAddr() {
+    if (!lastAddr) { showToast('暂无可用地址'); return; }
+    navigator.clipboard.writeText(lastAddr).then(() => showToast('已复制 ' + lastAddr)).catch(() => showToast('复制失败，请手动选中地址'));
+}
+$('copyBtn').onclick = copyAddr;
+$('addr').onclick = copyAddr;
+$('refreshBtn').onclick = () => {
+    fetch('/api/qr/refresh', { method: 'POST' })
+        .then(() => refresh())
+        .then(() => showToast('已换新二维码，旧码已作废'));
+};
+
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+// 控制页切到后台标签页时暂停动画与轮询，切回时立即刷新一次（省浏览器 CPU 与请求）
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        stopCatLoop();
+    } else {
+        startCatLoop();
+        refresh();
+    }
+});
+</script>
+</body>
+</html>

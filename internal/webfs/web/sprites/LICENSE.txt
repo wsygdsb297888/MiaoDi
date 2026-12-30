@@ -1,0 +1,12 @@
+Cat sprite sheets and logo in this directory:
+  cat-idle.png, cat-walk.png, cat-run.png, cat-meow.png,
+  cat-sleep.png, cat-logo.png
+
+Derived from "Pet Cats Pack" by LuizMelo (https://luizmelo.itch.io/pet-cat-pack),
+Cat 1, released under Creative Commons Zero v1.0 Universal (CC0):
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+Modifications: cropped to 43x25 cells, alpha thresholded to clean pixel edges,
+added a 1px dark silhouette outline, added a small pixel envelope (held in mouth
+or placed on the ground beside the sleeping cat), and generated a 36x36 logo.
+CC0 allows commercial use, modification, and redistribution.

@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#1B1F3B">
+    <title>喵递 · 像素邮局</title>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
+    <style>
+        /* 中文优先系统无衬线字体：不能把 Courier New 放前面——Windows 缺中文时
+           会按字体链接直接回退宋体，后面的微软雅黑对中文根本不生效，中文就会变丑 */
+        :root {
+            --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif;
+            --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+        }
+        /* ================= 像素邮局主题变量 ================= */
+        :root, [data-theme="dark"] {
+            --bg: #1B1F3B;
+            --bg-2: #252B52;
+            --card: #2D3561;
+            --card-2: #353F73;
+            --paper: #22284A;
+            --ink: #0E1124;
+            --line: #151936;
+            --text: #FFF3D6;
+            --sub: #A8B4E8;
+            --accent: #F4A261;
+            --accent-deep: #D97B38;
+            --gold: #FFD166;
+            --red: #E63946;
+            --red-deep: #B92330;
+            --green: #52B788;
+            --green-deep: #2D8A63;
+            --blue: #4EA8DE;
+            --border-shadow: rgba(8, 10, 24, .55);
+            --sky-top: #20264B;
+            --sky-bottom: #323C73;
+            --hill: #232A52;
+            --hill-front: #2E3A5E;
+            --grass: #3F6D63;
+        }
+        [data-theme="light"] {
+            --bg: #F4E5C8;
+            --bg-2: #EDD8B0;
+            --card: #FFF8E8;
+            --card-2: #F7E7C6;
+            --paper: #FFFDF6;
+            --ink: #3A2A2B;
+            --line: #D8C29A;
+            --text: #3A2A2B;
+            --sub: #8A6B52;
+            --accent: #F4A261;
+            --accent-deep: #D97B38;
+            --gold: #FFD166;
+            --red: #E63946;
+            --red-deep: #B92330;
+            --green: #52B788;
+            --green-deep: #2D8A63;
+            --blue: #3A86FF;
+            --border-shadow: rgba(122, 85, 40, .18);
+            --sky-top: #8FD3FF;
+            --sky-bottom: #CFF0FF;
+            --hill: #8CC98B;
+            --hill-front: #6FB37A;
+            --grass: #5C9E63;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        html, body { min-height: 100%; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-ui);
+            overflow-x: hidden;
+            background-image:
+                radial-gradient(var(--bg-2) 1.5px, transparent 1.5px),
+                radial-gradient(var(--bg-2) 1.5px, transparent 1.5px);
+            background-size: 24px 24px;
+            background-position: 0 0, 12px 12px;
+        }
+        /* 极淡 CRT 扫描线（固定层不触发重绘） */
+        body::after {
+            content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9998;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,.045) 0 1px, transparent 1px 3px);
+        }
+
+        .px-font { font-family: var(--font-mono); font-weight: 700; letter-spacing: 1.5px; }
+
+        /* 硬边像素卡片 */
+        .px-card {
+            background: var(--card);
+            border: 3px solid var(--ink);
+            box-shadow: 0 5px 0 var(--ink), inset 0 -3px 0 rgba(0,0,0,.18), inset 0 3px 0 rgba(255,255,255,.05);
+            border-radius: 0;
+            position: relative;
+        }
+
+        /* 立体像素按钮 */
+        .px-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            font-family: inherit; font-size: 14px; font-weight: 700; color: var(--text);
+            background: var(--card-2); border: 3px solid var(--ink); border-radius: 0;
+            padding: 10px 14px; cursor: pointer; user-select: none;
+            box-shadow: 0 4px 0 var(--ink);
+            transition: transform .06s steps(2), box-shadow .06s steps(2), background .1s;
+        }
+        .px-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 var(--ink);
+        }
+        .px-btn.primary { background: var(--accent); color: #2B1B12; }
+        .px-btn.danger { background: var(--red); color: #FFF6E5; }
+        .px-btn.small { padding: 6px 10px; font-size: 12px; border-width: 2px; box-shadow: 0 3px 0 var(--ink); }
+        .px-btn.small:active { box-shadow: 0 1px 0 var(--ink); }
+        .px-btn:disabled { opacity: .55; cursor: not-allowed; }
+        .icon-sq { width: 16px; height: 16px; display: inline-block; image-rendering: pixelated; flex: none; }
+        .icon-sq svg { width: 100%; height: 100%; display: block; }
+
+        .app {
+            max-width: 460px; margin: 0 auto;
+            padding: calc(12px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));
+            display: flex; flex-direction: column; gap: 12px;
+        }
+
+        /* 顶栏 */
+        .topbar {
+            padding: 10px 12px; display: flex; align-items: center; justify-content: space-between;
+        }
+        .brand-left { display: flex; align-items: center; gap: 10px; }
+        .logo-mini {
+            width: 36px; height: 36px; border: 2px solid var(--ink); background: #232946;
+            image-rendering: pixelated; flex: none;
+        }
+        .brand-name {
+            font-size: 21px; font-weight: 700; letter-spacing: 3px; line-height: 1.1;
+        }
+        .brand-sub { font-size: 10px; color: var(--sub); letter-spacing: 1.5px; margin-top: 2px; }
+        .top-actions { display: flex; gap: 7px; }
+        .top-actions .px-btn { padding: 7px 8px; }
+
+        /* 状态栏 + 电脑目标图标 */
+        .status-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+        .status-badge {
+            display: inline-flex; align-items: center; gap: 7px;
+            background: var(--card); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink);
+            padding: 6px 10px; font-size: 12px; font-weight: 700;
+        }
+        .status-badge .led { width: 8px; height: 8px; background: #7A8199; box-shadow: 0 0 0 2px var(--ink); }
+        .status-badge.connected { color: var(--green); }
+        [data-theme="light"] .status-badge.connected { color: #1B7A52; }
+        .status-badge.connected .led { background: var(--green); animation: ledBlink 1.6s steps(2) infinite; }
+        .status-badge.disconnected { color: var(--red); }
+        .status-badge.disconnected .led { background: var(--red); }
+        .status-badge.warn { color: var(--gold); }
+        .status-badge.warn .led { background: var(--gold); }
+        @keyframes ledBlink { 50% { opacity: .35; } }
+
+        .pc-target {
+            display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--sub);
+            padding: 4px 8px; background: var(--card); border: 2px solid var(--ink);
+        }
+        .pc-target.flash { background: var(--green); color: #0E1124; }
+        .pc-target.flash .icon-sq { filter: none; }
+
+        /* 像素小剧场 */
+        .stage-card { overflow: hidden; height: 176px; }
+        .stage-sky {
+            position: absolute; inset: 0;
+            background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 100%);
+        }
+        .stage-svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+
+        /* 像素云朵（SVG 台阶云，阶梯平移） */
+        .cloud { position: absolute; width: 48px; height: 22px; left: 0; z-index: 1; opacity: .92; will-change: transform; }
+        .cloud svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
+        .cloud.c1 { animation: cloudMove 38s steps(220) infinite; top: 18px; animation-delay: -12s; }
+        .cloud.c2 { animation: cloudMove 52s steps(300) infinite; top: 34px; animation-delay: -40s; width: 36px; height: 17px; }
+        @keyframes cloudMove { from { transform: translateX(-70px); } to { transform: translateX(calc(var(--stage-w, 360px) * 1.08)); } }
+        html:not([data-theme="light"]) .cloud { opacity: .18; }
+
+        .stars { position: absolute; inset: 0; pointer-events: none; display: none; }
+        html:not([data-theme="light"]) .stars { display: block; }
+        .stars i { position: absolute; width: 3px; height: 3px; background: #FFD166; animation: starTwinkle 2s steps(2) infinite; }
+        .stars i:nth-child(1) { left: 14%; top: 22%; }
+        .stars i:nth-child(2) { left: 28%; top: 14%; animation-delay: -.6s; }
+        .stars i:nth-child(3) { left: 68%; top: 18%; animation-delay: -1.2s; }
+        .stars i:nth-child(4) { left: 84%; top: 30%; animation-delay: -.3s; }
+        .stars i:nth-child(5) { left: 52%; top: 12%; animation-delay: -1.5s; }
+        @keyframes starTwinkle { 50% { opacity: .2; } }
+
+        .cat-shadow {
+            position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+            width: 78px; height: 10px; background: rgba(14,17,36,.28); z-index: 1;
+        }
+        #catCanvas {
+            position: absolute; left: 0; bottom: 14px;
+            image-rendering: pixelated; z-index: 2;
+        }
+        .stage-label {
+            position: absolute; left: 10px; top: 10px; z-index: 3;
+            font-size: 11px; font-weight: 700; padding: 4px 7px;
+            background: rgba(14,17,36,.78); color: #FFD166; border: 2px solid #0E1124;
+        }
+        .stage-badge {
+            position: absolute; right: 10px; bottom: 10px; z-index: 3;
+            font-size: 10px; padding: 3px 6px; color: #FFF6E5; background: rgba(14,17,36,.65);
+            border: 2px solid rgba(14,17,36,.9);
+        }
+
+        /* 操作按钮行 */
+        .control-area { display: flex; justify-content: space-between; gap: 10px; }
+        .control-area .px-btn { flex: 1; }
+
+        /* 快捷短语 */
+        .phrase-strip { display: none; }
+        .phrase-strip.open { display: block; }
+        .phrase-scroll { display: flex; gap: 8px; overflow-x: auto; padding: 3px 2px 6px; scrollbar-width: none; }
+        .phrase-scroll::-webkit-scrollbar { display: none; }
+        .phrase-chip {
+            flex: none; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+            background: var(--card); color: var(--text); border: 2px solid var(--ink);
+            box-shadow: 0 3px 0 var(--ink); padding: 7px 11px;
+            max-width: 210px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        }
+        .phrase-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+
+        /* 像素航空信纸 */
+        .paper-card { overflow: hidden; }
+        .airmail-strip {
+            height: 10px; border-bottom: 3px solid var(--ink);
+            background: repeating-linear-gradient(-45deg,
+                #E63946 0 10px, #FFF6E5 10px 20px,
+                #3A86FF 20px 30px, #FFF6E5 30px 40px);
+        }
+        #input {
+            display: block; width: 100%; height: 158px; resize: none; border: 0; outline: none;
+            background: var(--paper); color: var(--text);
+            padding: 14px 14px 8px; font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.7;
+            caret-color: var(--accent);
+            background-image: repeating-linear-gradient(0deg, transparent 0 28px, var(--line) 28px 29px);
+            background-position: 0 16px; background-size: 100% 29px;
+        }
+        #input::placeholder { color: var(--sub); opacity: .75; font-weight: 700; }
+        .info-bar {
+            display: flex; justify-content: space-between; align-items: center; gap: 8px;
+            padding: 8px 12px; background: var(--card-2); border-top: 3px solid var(--ink);
+            font-size: 11px; color: var(--sub); min-height: 34px;
+        }
+        #timer { color: var(--accent); font-weight: 700; }
+
+        /* 历史记录 */
+        .history-btn {
+            width: 100%; background: var(--card); color: var(--text); border: 3px solid var(--ink);
+            box-shadow: 0 4px 0 var(--ink); font-family: inherit; font-size: 13px; font-weight: 700;
+            padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+        }
+        .history-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
+        .history-left { display: flex; align-items: center; gap: 8px; }
+        .count-tag { background: var(--ink); color: var(--gold); padding: 2px 7px; font-size: 11px; }
+        .history-panel { display: none; margin-top: 10px; }
+        .history-panel.open { display: block; }
+        .history-card { max-height: 280px; overflow-y: auto; padding: 8px; }
+        .history-item {
+            background: var(--card-2); border: 2px solid var(--ink); padding: 8px 10px;
+            margin-bottom: 8px; box-shadow: 0 2px 0 var(--ink);
+            animation: popIn .14s steps(3);
+        }
+        .history-item:last-child { margin-bottom: 0; }
+        @keyframes popIn { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
+        .history-text { font-size: 13px; line-height: 1.5; cursor: pointer; word-break: break-all; margin-bottom: 6px; }
+        .history-bottom { display: flex; align-items: center; justify-content: space-between; }
+        .history-time { font-size: 10px; color: var(--sub); }
+        .history-actions { display: flex; gap: 6px; }
+        .btn-mini {
+            font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
+            border: 2px solid var(--ink); padding: 3px 8px; color: var(--text); background: var(--card);
+        }
+        .btn-mini.resend { background: var(--accent); color: #2B1B12; }
+        .btn-mini.undo { background: transparent; }
+        .history-empty { text-align: center; font-size: 12px; color: var(--sub); padding: 18px 0; }
+
+        /* 弹窗与认证层 */
+        .modal-overlay, .auth-overlay {
+            position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+            background: rgba(8,10,24,.78); z-index: 1000; padding: 16px;
+        }
+        .modal {
+            width: 100%; max-width: 400px; max-height: 86vh; overflow-y: auto;
+            background: var(--card); color: var(--text); border: 3px solid var(--ink);
+            box-shadow: 0 8px 0 var(--ink); padding: 16px;
+            animation: popIn .15s steps(3);
+        }
+        .modal h3 { text-align: center; font-size: 16px; margin-bottom: 14px; letter-spacing: 2px; }
+        .modal h4 { font-size: 12px; color: var(--sub); margin: 14px 0 8px; }
+        .modal-close { width: 100%; margin-top: 14px; }
+
+        .setting-row {
+            display: flex; justify-content: space-between; align-items: center; gap: 10px;
+            padding: 10px 0; border-bottom: 2px dashed var(--line); font-size: 14px; font-weight: 700;
+        }
+        .setting-row small { display: block; font-size: 11px; color: var(--sub); font-weight: 400; margin-top: 3px; }
+        /* 像素开关 */
+        input[type="checkbox"].px-check {
+            appearance: none; -webkit-appearance: none; width: 40px; height: 22px; flex: none;
+            background: var(--paper); border: 2px solid var(--ink); position: relative; cursor: pointer;
+        }
+        input[type="checkbox"].px-check::after {
+            content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px;
+            background: var(--sub); transition: left .1s steps(3);
+        }
+        input[type="checkbox"].px-check:checked { background: rgba(82,183,136,.25); }
+        input[type="checkbox"].px-check:checked::after { left: 20px; background: var(--green); }
+
+        .adv-toggle { font-size: 12px; color: var(--sub); padding: 12px 0 4px; cursor: pointer; font-weight: 700; }
+        .adv-panel { display: none; padding-left: 6px; border-left: 3px solid var(--line); margin-left: 4px; }
+        .adv-panel.open { display: block; }
+        .setting-input, .add-row input, .auth-input {
+            font-family: inherit; background: var(--paper); color: var(--text);
+            border: 3px solid var(--ink); outline: none; padding: 8px 10px; font-size: 14px; font-weight: 700;
+        }
+        .setting-input { width: 96px; text-align: center; }
+        .add-row { display: flex; gap: 8px; }
+        .add-row input { flex: 1; min-width: 0; }
+        .pitem { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 2px dashed var(--line); }
+        .ptext { flex: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+        .pdel { background: var(--red); color: #fff; border: 2px solid var(--ink); font-family: inherit; font-weight: 700; font-size: 11px; padding: 3px 8px; cursor: pointer; }
+
+        .help-list { list-style: none; font-size: 13px; line-height: 1.65; }
+        .help-list li { padding: 7px 0; border-bottom: 2px dashed var(--line); }
+        .help-list b { color: var(--accent); }
+
+        /* 认证层 */
+        .auth-overlay { display: none; z-index: 2000; }
+        .auth-card { width: 100%; max-width: 350px; padding: 22px 20px; text-align: center; }
+        #authCat { width: 108px; height: 108px; image-rendering: pixelated; display: block; margin: 0 auto 8px; }
+        .auth-title { font-size: 20px; font-weight: 700; letter-spacing: 2px; }
+        .auth-sub { font-size: 12px; color: var(--sub); line-height: 1.7; margin: 8px 0 16px; }
+        .auth-input { width: 100%; text-align: center; font-size: 30px; letter-spacing: 10px; padding: 12px; margin-bottom: 14px; font-family: var(--font-mono); }
+        #authBtn { width: 100%; font-size: 16px; padding: 13px; }
+        .auth-msg { min-height: 20px; font-size: 12px; color: var(--red); font-weight: 700; margin-top: 12px; }
+        .auth-loading { font-size: 11px; color: var(--sub); margin-top: 4px; min-height: 16px; }
+
+        /* 像素 Toast */
+        .pixel-toast {
+            position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+            background: #1B1F3B; color: #FFD166; border: 3px solid #0E1124;
+            box-shadow: 0 4px 0 #0E1124; padding: 10px 16px; font-size: 13px; font-weight: 700;
+            z-index: 3000; pointer-events: none; max-width: 88vw; text-align: center;
+            transition: opacity .12s steps(2);
+        }
+
+        #fxCanvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1500; }
+    </style>
+</head>
+<body>
+    <canvas id="fxCanvas"></canvas>
+
+    <div class="app">
+        <!-- 顶栏 -->
+        <header class="topbar px-card">
+            <div class="brand-left">
+                <img class="logo-mini" id="logoImg" src="/sprites/cat-logo.png" alt="">
+                <div>
+                    <div class="brand-name">喵递</div>
+                    <div class="brand-sub px-font">MIAODI POST</div>
+                </div>
+            </div>
+            <div class="top-actions">
+                <button class="px-btn" id="themeBtn" title="切换昼夜"><span class="icon-sq" data-icon="moon"></span></button>
+                <button class="px-btn" id="settingsBtn" title="设置"><span class="icon-sq" data-icon="gear"></span></button>
+            </div>
+        </header>
+
+        <!-- 状态栏 -->
+        <div class="status-row">
+            <div class="status-badge disconnected" id="status"><span class="led"></span><span id="statusText">连接中</span></div>
+            <div class="pc-target" id="pcTarget" title="信件的终点：电脑光标">
+                <span class="icon-sq" data-icon="pc"></span><span>电脑</span>
+            </div>
+        </div>
+
+        <!-- 像素小剧场 -->
+        <section class="stage-card px-card" id="stageCard">
+            <div class="stage-sky"></div>
+            <div class="stars"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="cloud c1"><svg viewBox="0 0 24 11" shape-rendering="crispEdges"><path fill="#FFFFFF" d="M5 2h8v1h4v2h3v3H2V5h3z"/><path fill="#D6E8F7" d="M2 7h18v1H2z"/></svg></div>
+            <div class="cloud c2"><svg viewBox="0 0 24 11" shape-rendering="crispEdges"><path fill="#FFFFFF" d="M5 2h8v1h4v2h3v3H2V5h3z"/><path fill="#D6E8F7" d="M2 7h18v1H2z"/></svg></div>
+            <svg class="stage-svg" viewBox="0 0 160 84" preserveAspectRatio="none" shape-rendering="crispEdges">
+                <!-- 远景像素山丘（柔和圆顶阶梯） -->
+                <path fill="var(--hill)" d="M0 52h8v-4h6v-4h8v-2h6v2h8v4h6v6h16v-4h8v-6h8v-2h6v2h8v6h6v4h16v-2h8v-6h8v-2h6v2h8v6h8v32H0z"/>
+                <!-- 两侧像素小松树 -->
+                <g fill="#2E5D5B">
+                    <rect x="17" y="42" width="2" height="14"/><rect x="14" y="50" width="8" height="4"/><rect x="15" y="46" width="6" height="4"/><rect x="16" y="42" width="4" height="4"/>
+                    <rect x="138" y="44" width="2" height="14"/><rect x="135" y="52" width="8" height="4"/><rect x="136" y="48" width="6" height="4"/><rect x="137" y="44" width="4" height="4"/>
+                </g>
+                <!-- 近景草地 -->
+                <path fill="var(--hill-front)" d="M0 62h26v-2h38v2h48v-2h28v2h20v20H0z"/>
+                <rect x="0" y="62" width="160" height="2" fill="var(--grass)"/>
+                <!-- 草地像素小花与高光 -->
+                <g fill="var(--grass)">
+                    <rect x="10" y="69" width="4" height="2"/><rect x="42" y="74" width="3" height="2"/>
+                    <rect x="114" y="71" width="4" height="2"/><rect x="146" y="76" width="3" height="2"/>
+                </g>
+                <g fill="#F4A261"><rect x="24" y="68" width="2" height="2"/><rect x="132" y="70" width="2" height="2"/></g>
+                <g fill="#E63946"><rect x="52" y="72" width="2" height="2"/><rect x="102" y="74" width="2" height="2"/></g>
+            </svg>
+            <div class="cat-shadow"></div>
+            <div class="stage-label" id="catMoodText">正在找电脑…</div>
+            <canvas id="catCanvas" width="43" height="25"></canvas>
+            <div class="stage-badge" id="charCount">已发 0 字</div>
+        </section>
+
+        <!-- 快捷操作 -->
+        <div class="control-area">
+            <button class="px-btn" id="helpBtn"><span class="icon-sq" data-icon="help"></span> 帮助</button>
+            <button class="px-btn danger" id="clearBtn"><span class="icon-sq" data-icon="trash"></span> 清空翻篇</button>
+        </div>
+
+        <!-- 快捷短语 -->
+        <div class="phrase-strip" id="phraseStrip">
+            <div class="phrase-scroll" id="phraseScroll"></div>
+        </div>
+
+        <!-- 像素航空信纸 -->
+        <section class="paper-card px-card">
+            <div class="airmail-strip"></div>
+            <textarea id="input" placeholder="在这里说话或打字，猫帮你叼到电脑 ▸" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+            <div class="info-bar">
+                <span id="timer"></span>
+                <span id="sendHint">自动实时上屏</span>
+            </div>
+        </section>
+
+        <!-- 发送历史 -->
+        <section>
+            <button class="history-btn" id="historyBtn">
+                <span class="history-left"><span class="icon-sq" data-icon="list"></span> 发送历史 <span class="count-tag" id="historyCount">0</span></span>
+                <span id="historyArrow">▼</span>
+            </button>
+            <div class="history-panel" id="historyPanel">
+                <div class="history-card px-card" id="historyList"></div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 认证层 -->
+    <div class="auth-overlay" id="authOverlay">
+        <div class="auth-card px-card">
+            <img id="authCat" src="/sprites/cat-logo.png" alt="">
+            <div class="auth-title">喵，请输入口令</div>
+            <div class="auth-sub">看电脑屏幕上的「连接口令」<br>或者扫电脑二维码免输口令</div>
+            <input type="text" class="auth-input" id="authCodeInput" inputmode="numeric" autocomplete="off" placeholder="••••" maxlength="12">
+            <button class="px-btn primary" id="authBtn">连接邮局</button>
+            <div class="auth-msg" id="authMsg"></div>
+            <div class="auth-loading" id="authLoading"></div>
+        </div>
+    </div>
+
+    <!-- 设置弹窗 -->
+    <div class="modal-overlay" id="settingsModal">
+        <div class="modal px-card">
+            <h3>⚙ 邮局设置</h3>
+            <div class="setting-row">
+                <span>检测电脑键盘<small>你在电脑上打字/点击后自动翻篇，不改你的编辑</small></span>
+                <input type="checkbox" class="px-check" id="detectKeyboard" checked>
+            </div>
+            <div class="setting-row">
+                <span>语音停顿自动分段<small>说完停顿几秒自动换行</small></span>
+                <input type="checkbox" class="px-check" id="autopara">
+            </div>
+            <div class="setting-row">
+                <span>8-bit 像素音效<small>发送成功与连接时播放复古小音效</small></span>
+                <input type="checkbox" class="px-check" id="soundFx">
+            </div>
+
+            <div class="adv-toggle" id="advToggle">▸ 高级选项</div>
+            <div class="adv-panel" id="advPanel">
+                <div class="setting-row">
+                    <span>发送延迟 (ms)<small>100 ~ 3000，默认 400</small></span>
+                    <input type="number" class="setting-input" id="debounceDelay" value="400" min="100" max="3000" step="50">
+                </div>
+                <div class="setting-row">
+                    <span>分段停顿 (秒)</span>
+                    <input type="number" class="setting-input" id="paraGap" value="2" min="1" max="30" step="1">
+                </div>
+                <div class="setting-row">
+                    <span>历史记录条数</span>
+                    <input type="number" class="setting-input" id="historyMax" value="20" min="5" max="200" step="5">
+                </div>
+            </div>
+
+            <div class="phrase-mgmt">
+                <h4>✂ 快捷短语（一键直接发去电脑，不占正文）</h4>
+                <div class="add-row">
+                    <input id="phraseInput" placeholder="例如：我的邮箱是 abc@xx.com" maxlength="60">
+                    <button class="px-btn small primary" id="addPhraseBtn">添加</button>
+                </div>
+                <div class="plist" id="phraseList"></div>
+            </div>
+            <button class="px-btn primary modal-close" onclick="closeModal('settingsModal')">保存并关闭</button>
+        </div>
+    </div>
+
+    <!-- 帮助弹窗 -->
+    <div class="modal-overlay" id="helpModal">
+        <div class="modal px-card">
+            <h3>使用指南</h3>
+            <ul class="help-list">
+                <li><b>1. 先点电脑光标：</b>在电脑上点一下微信/Word 输入框，再回手机说话。</li>
+                <li><b>2. 像素猫在干嘛：</b>平时呼吸待机；说话时原地小跑叼信；信封飞到右上角电脑图标代表已送达；断线时趴下睡觉冒 Zzz。</li>
+                <li><b>3. 电脑介入翻篇：</b>你在电脑上敲键盘后猫会“让路”（冒感叹号），接下来从手机发的话直接往后接，<b>不会删你刚改的字</b>。</li>
+                <li><b>4. 清空与 F9：</b>手机点「清空翻篇」或电脑按 <b>F9</b> 都能清空手机输入框、收起键盘。电脑上按 F9 会同时让所有手机清空。</li>
+                <li><b>5. 换行：</b>键盘上按回车约 0.3 秒内没继续打字，会自动清空手机输入框翻篇（正文保留在电脑上）。</li>
+                <li><b>6. 快捷短语：</b>设置里添加常用语，点上方小标签直接飞进电脑，不留在手机正文里。</li>
+            </ul>
+            <button class="px-btn primary modal-close" onclick="closeModal('helpModal')">明白啦</button>
+        </div>
+    </div>
+
+    <script>
+    'use strict';
+    // =====================================================================
+    // 像素渲染素材：CC0 像素猫精灵（LuizMelo Pet Cats Pack，裁剪并加叼信信封）
+    // + 纯代码像素图标 / 粒子装饰
+    // =====================================================================
+    const PAL = {
+        k: '#33242B', w: '#FFF6E5', o: '#F4A261', p: '#F28482',
+        r: '#E63946', y: '#FFD166', e: '#FFFFFF', s: '#C9D6E8', n: '#1B1F3B'
+    };
+
+    // 像素猫精灵表：每帧 43×25（橘猫 + 1px 深描边 + 嘴边小信封）
+    // 渲染清晰度关键：加载时把每个源像素画成 U×U 的实心物理像素块预渲染成帧画布，
+    // 播放时只做 1:1 drawImage（不让浏览器对低分辨率画布做二次拉伸，避免色块错位发糊）。
+    const CAT_W = 43, CAT_H = 25, CAT_CSS_SCALE = 4;
+    const CAT_DPR = window.devicePixelRatio || 1;
+    const U = Math.max(1, Math.round(CAT_CSS_SCALE * CAT_DPR)); // 每个源像素对应的物理像素数
+    const CAT_SHEETS = {
+        idle:   { src: '/sprites/cat-walk.png',  frames: 8, hold: 3 },
+        typing: { src: '/sprites/cat-run.png',   frames: 8, hold: 1 },
+        sleep:  { src: '/sprites/cat-sleep.png', frames: 8, hold: 4 },
+        happy:  { src: '/sprites/cat-meow.png',  frames: 4, hold: 2 }
+    };
+
+    function prerenderFrames(img, count) {
+        const tmp = document.createElement('canvas');
+        tmp.width = img.width; tmp.height = img.height;
+        const tctx = tmp.getContext('2d');
+        tctx.drawImage(img, 0, 0);
+        const data = tctx.getImageData(0, 0, img.width, img.height).data;
+        const out = [];
+        for (let f = 0; f < count; f++) {
+            const c = document.createElement('canvas');
+            c.width = CAT_W * U; c.height = CAT_H * U;
+            const ctx = c.getContext('2d');
+            ctx.imageSmoothingEnabled = false;
+            for (let y = 0; y < CAT_H; y++) {
+                let x = 0;
+                while (x < CAT_W) {
+                    const i = (y * img.width + f * CAT_W + x) * 4;
+                    if (data[i + 3] < 128) { x++; continue; }
+                    let x2 = x + 1;
+                    while (x2 < CAT_W) {
+                        const j = (y * img.width + f * CAT_W + x2) * 4;
+                        if (data[j] !== data[i] || data[j + 1] !== data[i + 1] || data[j + 2] !== data[i + 2] || data[j + 3] !== data[i + 3]) break;
+                        x2++;
+                    }
+                    ctx.fillStyle = 'rgb(' + data[i] + ',' + data[i + 1] + ',' + data[i + 2] + ')';
+                    ctx.fillRect(x * U, y * U, (x2 - x) * U, U);
+                    x = x2;
+                }
+            }
+            out.push(c);
+        }
+        return out;
+    }
+
+    function prerenderMini(canvas) {
+        const s = document.createElement('canvas');
+        s.width = canvas.width * U; s.height = canvas.height * U;
+        const ctx = s.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(canvas, 0, 0, s.width, s.height);
+        return s;
+    }
+
+    const SPRITES = {};
+    let catMood = 'idle', catTick = 0, moodTimer = null, manualTyping = false, wsConnected = false, lastHeartAt = 0;
+    Object.entries(CAT_SHEETS).forEach(([mood, def]) => {
+        const img = new Image();
+        img.onload = () => {
+            SPRITES[mood] = { list: prerenderFrames(img, def.frames), count: def.frames, hold: def.hold };
+            renderStage();
+        };
+        img.src = def.src;
+    });
+    // 小像素装饰精灵：爱心、Z、感叹号
+    const DECOR = {};
+    function makeMiniSprite(w, h, fn) {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        fn(c.getContext('2d')); return c;
+    }
+    DECOR.heart = makeMiniSprite(7, 6, (ctx) => {
+        ctx.fillStyle = PAL.r;
+        ctx.fillRect(1, 0, 2, 1); ctx.fillRect(4, 0, 2, 1);
+        ctx.fillRect(0, 1, 7, 2); ctx.fillRect(1, 3, 5, 1); ctx.fillRect(2, 4, 3, 1); ctx.fillRect(3, 5, 1, 1);
+    });
+    DECOR.z = makeMiniSprite(5, 5, (ctx) => {
+        ctx.fillStyle = PAL.y;
+        ctx.fillRect(0, 0, 5, 1); ctx.fillRect(3, 1, 1, 1); ctx.fillRect(2, 2, 1, 1); ctx.fillRect(1, 3, 1, 1); ctx.fillRect(0, 4, 5, 1);
+    });
+    DECOR.bang = makeMiniSprite(3, 8, (ctx) => {
+        ctx.fillStyle = PAL.y; ctx.fillRect(0, 0, 3, 5);
+        ctx.fillStyle = PAL.r; ctx.fillRect(0, 0, 1, 5); ctx.fillRect(2, 0, 1, 5);
+        ctx.fillStyle = PAL.y; ctx.fillRect(0, 7, 3, 1);
+    });
+
+    // 像素小图标矩阵（告别 emoji 贴图感）
+    const ICON_MAP = {
+        gear: [
+            '..XX..XX..', '..XXXXXX..', '.XX.XX.XX.', '.XXX..XXX.', 'XXXX..XXXX', 'XXXX..XXXX', '.XXX..XXX.', '.XX.XX.XX.', '..XXXXXX..', '..XX..XX..'
+        ],
+        moon: [
+            '...XXXX...', '..XXX.....', '.XXX......', 'XXX.......', 'XXX.......', 'XXX.......', 'XXX.......', '.XXX....X.', '..XXX..X..', '...XXXX...'
+        ],
+        sun: [
+            '..X.XX.X..', '...XXXX...', '.XXXXXXXX.', '.XXX..XXX.', '.XXX..XXX.', '.XXXXXXXX.', '...XXXX...', '..X.XX.X..'
+        ],
+        trash: [
+            '..XXXXXX..', 'XXXXXXXXXX', '..XXXXXX..', '.XXXXXXXX.', '.XX.XX.XX.', '.XX.XX.XX.', '.XX.XX.XX.', '.XXXXXXXX.', '..XXXXXX..'
+        ],
+        help: [
+            '..XXXXXX..', '.XXX..XXX.', '......XXX.', '.....XX...', '...XXX....', '...XX.....', '..........', '...XX.....', '...XX.....'
+        ],
+        list: [
+            'XXXXXXXXXX', 'X........X', 'X.XX..XX.X', 'X........X', 'X.XX..XX.X', 'X........X', 'X.XX..XX.X', 'X........X', 'XXXXXXXXXX'
+        ],
+        pc: [
+            'XXXXXXXXXX', 'X........X', 'X.XXXXXX.X', 'X.X....X.X', 'X.XXXXXX.X', 'X........X', 'XXXXXXXXXX', '....XX....', '..XXXXXX..'
+        ]
+    };
+    function renderPixelIcons() {
+        document.querySelectorAll('[data-icon]').forEach(el => {
+            const rows = ICON_MAP[el.dataset.icon];
+            if (!rows) return;
+            const h = rows.length, w = rows[0].length;
+            let rects = '';
+            rows.forEach((r, y) => {
+                for (let x = 0; x < w; x++) if (r[x] === 'X') rects += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+            });
+            el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" fill="currentColor">${rects}</svg>`;
+        });
+    }
+
+    // ================= 主角：像素猫舞台循环（10fps 复古逐帧，后台自动暂停） =================
+    const catCanvas = document.getElementById('catCanvas');
+    catCanvas.width = CAT_W * U; catCanvas.height = CAT_H * U;
+    catCanvas.style.width = (CAT_W * U / CAT_DPR) + 'px';
+    catCanvas.style.height = (CAT_H * U / CAT_DPR) + 'px';
+    const catCtx = catCanvas.getContext('2d');
+    catCtx.imageSmoothingEnabled = false;
+
+    function layoutCatCanvas() {
+        const parentW = catCanvas.parentElement.clientWidth;
+        catCanvas.style.left = Math.round((parentW - catCanvas.clientWidth) / 2) + 'px';
+    }
+    window.addEventListener('resize', layoutCatCanvas);
+    layoutCatCanvas();
+    function updateStageWidthVar() { const el = document.getElementById('stageCard'); if (el) el.style.setProperty('--stage-w', el.clientWidth + 'px'); }
+    window.addEventListener('resize', updateStageWidthVar);
+    updateStageWidthVar();
+
+    // 与主精灵同分辨率倍数的装饰小图（整数放大，零插值）
+    const DECOR_PX = {
+        heart: prerenderMini(DECOR.heart),
+        z: prerenderMini(DECOR.z),
+        bang: prerenderMini(DECOR.bang)
+    };
+
+    function setMoodTemp(mood, ms) {
+        catMood = mood;
+        if (moodTimer) clearTimeout(moodTimer);
+        moodTimer = setTimeout(() => {
+            moodTimer = null;
+            catMood = manualTyping ? 'typing' : (wsConnected ? 'idle' : 'sleep');
+            updateMoodLabel();
+        }, ms);
+        updateMoodLabel();
+    }
+    function refreshBaseMood() {
+        if (catMood === 'surprised' || catMood === 'happy') return;
+        catMood = !wsConnected ? 'sleep' : (manualTyping ? 'typing' : 'idle');
+        updateMoodLabel();
+    }
+    function updateMoodLabel() {
+        const map = {
+            idle: '猫咪待命 · 叼信慢走',
+            typing: '正在叼信奔跑送信…',
+            sleep: '未连接 · 猫咪打瞌睡中',
+            surprised: '电脑介入 · 猫咪让路中',
+            happy: '信件送达 · 开心!'
+        };
+        document.getElementById('catMoodText').textContent = map[catMood] || '猫咪待命';
+    }
+
+    let lastStageSig = '';
+    function renderStage() {
+        catTick++;
+        const frameMood = catMood;
+        const key = frameMood === 'surprised' ? 'happy' : frameMood;
+        const sheet = SPRITES[key] || SPRITES.idle;
+        const frame = sheet ? (Math.floor(catTick / sheet.hold) % sheet.count) : -1;
+        let decorSig = 'n';
+        if (frameMood === 'sleep') {
+            const step = catTick % 20;
+            decorSig = 'z' + (step < 14 ? (4 - (step >> 2)) : -99) + ':' + (step > 6 ? (5 - ((step - 6) >> 2)) : -99);
+        } else if (frameMood === 'surprised') {
+            decorSig = 'b' + (catTick % 4 < 2 ? 1 : 0);
+        } else if (frameMood === 'happy') {
+            decorSig = 'h' + (catTick % 4 < 2 ? 0 : -1);
+        } else if (frameMood === 'typing') {
+            decorSig = 't' + (catTick % 12 < 5 ? 1 : 0);
+        }
+        const sig = frameMood + '|' + (sheet ? frame : -1) + '|' + decorSig;
+        if (sig === lastStageSig) return; // 像素内容与上一帧完全相同：跳过清空和重绘
+        lastStageSig = sig;
+        catCtx.clearRect(0, 0, catCanvas.width, catCanvas.height);
+        catCtx.imageSmoothingEnabled = false;
+        if (sheet) {
+            catCtx.drawImage(sheet.list[frame], 0, 0);
+        }
+
+        // 像素小气泡：整数坐标阶梯移动，按 U 物理像素块绘制
+        const drawDecor = (name, dx, dy) => catCtx.drawImage(DECOR_PX[name], Math.round(dx * U), Math.round(dy * U));
+        if (frameMood === 'sleep') {
+            const step = catTick % 20;
+            if (step < 14) {
+                drawDecor('z', 33, 4 - (step >> 2));
+                if (step > 6) drawDecor('z', 37, 5 - ((step - 6) >> 2));
+            }
+        } else if (frameMood === 'surprised') {
+            if (catTick % 4 < 2) drawDecor('bang', 38, 2);
+        } else if (frameMood === 'happy') {
+            const bounce = catTick % 4 < 2 ? 0 : -1;
+            drawDecor('heart', 4, 2 + bounce);
+            drawDecor('heart', 34, 3 - bounce);
+        } else if (frameMood === 'typing') {
+            if (catTick % 12 < 5) drawDecor('heart', 35, 2);
+        }
+    }
+    let stageTimer = null;
+    function startStageLoop() {
+        if (stageTimer) return;
+        renderStage();
+        stageTimer = setInterval(renderStage, 100);
+    }
+    function stopStageLoop() { if (stageTimer) { clearInterval(stageTimer); stageTimer = null; } }
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stopStageLoop(); else startStageLoop();
+    });
+
+    // ================= 送信飞行 + 像素粒子特效（按需运行 RAF，平时零 CPU） =================
+    const fxCanvas = document.getElementById('fxCanvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    let fxParticles = []; // 飞行信封与命中粒子
+    let fxRAF = null;
+    const envSprite = (function () {
+        const c = document.createElement('canvas'); c.width = 14; c.height = 10;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = PAL.e; ctx.fillRect(0, 0, 14, 10);
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(0, 0, 14, 1); ctx.fillRect(0, 9, 14, 1); ctx.fillRect(0, 0, 1, 10); ctx.fillRect(13, 0, 1, 10);
+        ctx.fillStyle = PAL.s;
+        ctx.fillRect(1, 1, 2, 1); ctx.fillRect(3, 2, 2, 1); ctx.fillRect(5, 3, 4, 1); ctx.fillRect(9, 2, 2, 1); ctx.fillRect(11, 1, 2, 1);
+        ctx.fillStyle = PAL.r; ctx.fillRect(6, 4, 2, 2);
+        return c;
+    })();
+
+    function sizeFxCanvas() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        fxCanvas.width = Math.floor(window.innerWidth * dpr);
+        fxCanvas.height = Math.floor(window.innerHeight * dpr);
+        fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fxCtx.imageSmoothingEnabled = false;
+    }
+    window.addEventListener('resize', sizeFxCanvas);
+    sizeFxCanvas();
+
+    function flyMail() {
+        const stageRect = catCanvas.getBoundingClientRect();
+        const targetRect = document.getElementById('pcTarget').getBoundingClientRect();
+        const pxScale = U / CAT_DPR;
+        const sx = stageRect.left + stageRect.width / 2 + 11.5 * pxScale;
+        const sy = stageRect.bottom - 14 - CAT_H * pxScale + 12.5 * pxScale;
+        const tx = targetRect.left + 16, ty = targetRect.top + targetRect.height / 2;
+        // 防止同屏太多信件
+        const flyingCount = fxParticles.filter(p => p.kind === 'mail').length;
+        if (flyingCount >= 4) return;
+        fxParticles.push({ kind: 'mail', x0: sx, y0: sy, x1: tx, y1: ty, start: performance.now(), dur: 620 });
+        startFxLoop();
+    }
+
+    function burstStars(x, y) {
+        for (let i = 0; i < 8; i++) {
+            const ang = (Math.PI * 2 * i) / 8;
+            fxParticles.push({
+                kind: 'star', x, y, vx: Math.cos(ang) * 2.4, vy: Math.sin(ang) * 2.4,
+                life: 12, color: i % 2 ? '#FFD166' : '#52B788'
+            });
+        }
+        const pc = document.getElementById('pcTarget');
+        pc.classList.add('flash');
+        setTimeout(() => pc.classList.remove('flash'), 260);
+        startFxLoop();
+    }
+
+    function startFxLoop() {
+        if (fxRAF) return;
+        const step = (now) => {
+            fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+            const next = [];
+            for (const p of fxParticles) {
+                if (p.kind === 'mail') {
+                    const t = Math.min(1, (now - p.start) / p.dur);
+                    const x = Math.round(p.x0 + (p.x1 - p.x0) * t);
+                    const y = Math.round(p.y0 + (p.y1 - p.y0) * t - Math.sin(t * Math.PI) * 48);
+                    // 像素拖尾点
+                    fxCtx.fillStyle = 'rgba(255,209,102,0.7)';
+                    fxCtx.fillRect(Math.round(x - 10), Math.round(y + 8), 3, 3);
+                    fxCtx.fillRect(Math.round(x - 18), Math.round(y + 14), 3, 3);
+                    fxCtx.drawImage(envSprite, x - 7, y - 5);
+                    if (t >= 1) burstStars(p.x1, p.y1);
+                    else next.push(p);
+                } else {
+                    p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--;
+                    if (p.life > 0) {
+                        fxCtx.fillStyle = p.color;
+                        fxCtx.fillRect(Math.round(p.x), Math.round(p.y), 4, 4);
+                        next.push(p);
+                    }
+                }
+            }
+            fxParticles = next;
+            if (fxParticles.length) fxRAF = requestAnimationFrame(step);
+            else { fxRAF = null; fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight); }
+        };
+        fxRAF = requestAnimationFrame(step);
+    }
+
+    // ================= 8-bit 音效（默认关闭，设置里开启） =================
+    let audioCtx = null;
+    const soundFxInput = document.getElementById('soundFx');
+    function tone(freq, startOffset, dur, type = 'square', vol = 0.04) {
+        if (!soundFxInput.checked) return;
+        try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+            const t0 = audioCtx.currentTime + startOffset;
+            osc.type = type; osc.frequency.setValueAtTime(freq, t0);
+            gain.gain.setValueAtTime(vol, t0);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(t0); osc.stop(t0 + dur);
+        } catch (_) {}
+    }
+    const SFX = {
+        send: () => { tone(660, 0, 0.05, 'triangle', 0.06); tone(990, 0.05, 0.07, 'triangle', 0.05); },
+        ok: () => { tone(523, 0, 0.07); tone(659, 0.07, 0.07); tone(784, 0.14, 0.12); },
+        clear: () => { tone(320, 0, 0.06); tone(200, 0.06, 0.1); },
+        err: () => { tone(170, 0, 0.14); }
+    };
+
+    // ================= 像素图标与初始化 =================
+    renderPixelIcons();
+    startStageLoop();
+
+    // ================= 主题 =================
+    const themeBtn = document.getElementById('themeBtn');
+    const THEME_KEY = 'miaodi_theme';
+    function currentTheme() {
+        const attr = document.documentElement.getAttribute('data-theme');
+        if (attr === 'light' || attr === 'dark') return attr;
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    function applyTheme(theme) {
+        const effective = (theme === 'light' || theme === 'dark') ? theme : currentTheme();
+        document.documentElement.setAttribute('data-theme', effective);
+        const mapKey = effective === 'dark' ? 'sun' : 'moon';
+        const rows = ICON_MAP[mapKey], h = rows.length, w = rows[0].length;
+        let rects = '';
+        rows.forEach((r, y) => { for (let x = 0; x < w; x++) if (r[x] === 'X') rects += `<rect x="${x}" y="${y}" width="1" height="1"/>`; });
+        themeBtn.querySelector('.icon-sq').innerHTML = `<svg viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" fill="currentColor">${rects}</svg>`;
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', effective === 'dark' ? '#1B1F3B' : '#F4E5C8');
+    }
+    themeBtn.onclick = () => {
+        const next = currentTheme() === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+        try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+    };
+    (function initTheme() {
+        let saved = null;
+        try { saved = localStorage.getItem(THEME_KEY); } catch (_) {}
+        applyTheme(saved);
+        const h = location.hash.replace('#', '');
+        if (h === 'dark' || h === 'light') applyTheme(h);
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+            let s = null; try { s = localStorage.getItem(THEME_KEY); } catch (_) {}
+            if (!s) applyTheme(null);
+        });
+    })();
+
+    // ================= DOM 引用 =================
+    const input = document.getElementById('input');
+    const statusBadge = document.getElementById('status');
+    const statusText = document.getElementById('statusText');
+    const timer = document.getElementById('timer');
+    const sendHint = document.getElementById('sendHint');
+    const authOverlay = document.getElementById('authOverlay');
+    const authCodeInput = document.getElementById('authCodeInput');
+    const authBtn = document.getElementById('authBtn');
+    const authMsg = document.getElementById('authMsg');
+    const authLoading = document.getElementById('authLoading');
+
+    // ================= 认证 =================
+    let ws = null, wsToken = null;
+    const SESSION_KEY = 'catdb_session';
+    let sessionToken = null;
+    try { sessionToken = localStorage.getItem(SESSION_KEY); } catch (_) {}
+    let authLockTimer = null;
+    const qrToken = new URLSearchParams(location.search).get('token');
+    let authRequired = false;
+
+    function showAuth(message) {
+        authOverlay.style.display = 'flex';
+        authMsg.textContent = message || '';
+        if (!authLockTimer) { authBtn.disabled = false; authCodeInput.disabled = false; }
+        authCodeInput.focus();
+        // 认证页小猫直接使用静态 cat-logo.png
+    }
+    function hideAuth() {
+        authOverlay.style.display = 'none';
+        if (authLockTimer) { clearInterval(authLockTimer); authLockTimer = null; }
+    }
+    function lockCountdown(remain) {
+        authBtn.disabled = true; authCodeInput.disabled = true;
+        if (authLockTimer) clearInterval(authLockTimer);
+        let left = Math.max(1, remain | 0);
+        authMsg.textContent = `口令错误太多次，休息 ${left} 秒再试`;
+        authLoading.textContent = '';
+        authLockTimer = setInterval(() => {
+            left--;
+            if (left <= 0) {
+                clearInterval(authLockTimer); authLockTimer = null;
+                authMsg.textContent = ''; authBtn.disabled = false; authCodeInput.disabled = false;
+            } else authMsg.textContent = `口令错误太多次，休息 ${left} 秒再试`;
+        }, 1000);
+    }
+    async function requestWsToken(payload, url) {
+        try {
+            const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            return await res.json();
+        } catch (_) { return { ok: false, error: 'network', message: '网络错误，请确认手机与电脑在同一 Wi-Fi' }; }
+    }
+    async function submitCode() {
+        if (authBtn.disabled) return;
+        const code = authCodeInput.value.trim();
+        if (!code) { authMsg.textContent = '先输入电脑上的口令'; SFX.err(); return; }
+        authBtn.disabled = true; authLoading.textContent = '正在核对口令…';
+        const data = await requestWsToken({ code }, '/api/auth/code');
+        authLoading.textContent = '';
+        if (data.ok) {
+            wsToken = data.ws_token; authRequired = false;
+            hideAuth(); SFX.ok(); connect();
+        } else if (data.error === 'network') {
+            SFX.err();
+            authMsg.textContent = data.message || '网络错误，请确认手机与电脑在同一 Wi-Fi';
+            authBtn.disabled = false; authCodeInput.disabled = false;
+        } else if (data.error === 'locked') {
+            SFX.err(); lockCountdown(data.remain || 30);
+        } else {
+            SFX.err();
+            authMsg.textContent = data.attempts_left ? `口令不对，还剩 ${data.attempts_left} 次机会` : '口令不对，再试一次';
+            authBtn.disabled = false; authCodeInput.disabled = false; authCodeInput.select();
+        }
+    }
+    async function tryQrAuth() {
+        authLoading.textContent = '正在扫码入场…';
+        const data = await requestWsToken({ token: qrToken }, '/api/auth/token');
+        authLoading.textContent = '';
+        if (data.ok) { wsToken = data.ws_token; authRequired = false; hideAuth(); connect(); return true; }
+        showAuth(data.message || ''); return false;
+    }
+    async function initAuth() {
+        if (qrToken) { if (await tryQrAuth()) return; }
+        else connect();
+    }
+
+    // ================= WebSocket =================
+    let reconnectDelay = 500, reconnectTimer = null, heartbeatTimer = null, statusDebounceTimer = null;
+    let sessionCharsSent = 0;
+
+    function setStatus(text, cls) {
+        statusText.textContent = text;
+        statusBadge.className = 'status-badge' + (cls ? ' ' + cls : '');
+    }
+    function scheduleReconnect() {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            if (authRequired) return;
+            if (ws && ws.readyState === WebSocket.OPEN) return;
+            connect();
+        }, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 10000);
+    }
+    function connect() {
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+        if (statusDebounceTimer) { clearTimeout(statusDebounceTimer); statusDebounceTimer = null; }
+        if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+            try { ws.close(); } catch (_) {}
+        }
+        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const token = wsToken || sessionToken;
+        const q = token ? `?token=${encodeURIComponent(token)}` : '';
+        const socket = new WebSocket(`${protocol}//${location.host}/ws${q}`);
+        ws = socket;
+        setStatus('连接中', 'warn');
+
+        socket.onopen = () => {
+            if (socket !== ws) { try { socket.close(); } catch (_) {} return; }
+            if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            reconnectDelay = 500;
+            if (statusDebounceTimer) { clearTimeout(statusDebounceTimer); statusDebounceTimer = null; }
+            wsConnected = true;
+            hideAuth(); // 连上即关闭初始遮罩；若服务端仍需认证会立即回 auth_required 唤起
+            setStatus('已连接', 'connected');
+            refreshBaseMood();
+            socket.send(JSON.stringify({ type: 'config', detectKeyboard: detectKeyboardInput.checked }));
+            // 注意：不在此处立即 sendTextDiff，等 baseline 到达对齐 ignoreLength 后再补发，避免误删/重打
+            heartbeatTimer = setInterval(() => {
+                if (socket === ws && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'ping' }));
+            }, 25000);
+        };
+        socket.onclose = () => {
+            if (socket !== ws) return;
+            if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+            wsConnected = false;
+            refreshBaseMood();
+            setStatus('重连中', 'warn');
+            if (statusDebounceTimer) clearTimeout(statusDebounceTimer);
+            statusDebounceTimer = setTimeout(() => {
+                statusDebounceTimer = null;
+                if (socket === ws && socket.readyState !== WebSocket.OPEN) setStatus('已断开', 'disconnected');
+            }, 800);
+            scheduleReconnect();
+        };
+        socket.onerror = () => { if (socket === ws) socket.close(); };
+        socket.onmessage = (e) => {
+            if (socket !== ws) return;
+            let data;
+            try { data = JSON.parse(e.data); } catch (_) { return; }
+
+            if (data.type === 'auth_required') {
+                authRequired = true;
+                sessionToken = null; wsToken = null;
+                try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+                if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+                showAuth('请重新输入电脑上的最新口令');
+                try { socket.close(); } catch (_) {}
+            } else if (data.type === 'session') {
+                sessionToken = data.token; wsToken = null;
+                try { localStorage.setItem(SESSION_KEY, sessionToken); } catch (_) {}
+            } else if (data.type === 'baseline') {
+                // 基线对齐修复：只有当手机文本尾部与服务端基线一致时才直接续接；
+                // 若断线期间手机删改过文本，则翻篇（让服务端基线归零），后续只追加不误删电脑文字。
+                const srvBase = data.text || '';
+                if (input.value.endsWith(srvBase)) {
+                    ignoreLength = input.value.length - srvBase.length;
+                    lastSentText = srvBase;
+                } else {
+                    ignoreLength = input.value.length;
+                    lastSentText = '';
+                    if (srvBase && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'rebase' }));
+                }
+                authRequired = false;
+                hideAuth();
+                sendTextDiff(); // 基线已对齐，安全补发断线期间的新增输入
+            } else if (data.type === 'clear') performClear(true);
+            else if (data.type === 'clear_with_blur') { performClearWithBlur(true); showToast('猫咪已清空翻篇'); }
+            else if (data.type === 'rebase') {
+                clearAutoParaTimer();
+                ignoreLength = input.value.length;
+                lastSentText = '';
+                setStatus('电脑介入', 'warn');
+                setMoodTemp('surprised', 2000);
+                showToast('猫咪让路啦，接着说的话往后面新接');
+                setTimeout(() => {
+                    if (socket === ws && socket.readyState === WebSocket.OPEN) setStatus('已连接', 'connected');
+                }, 2500);
+            } else if (data.type === 'synced') {
+                // 撤回请求在途时到达的 synced 都属于撤回前已发出的 diff（服务端队列 FIFO 保证
+                // undo_done 在其之后才到），不计入历史，防止把正在撤回的内容重新加回历史。
+                if (!pendingUndo) {
+                    addHistory(data.text);
+                    sessionCharsSent += (data.text || '').length;
+                    updateCharCount();
+                }
+                flyMail();
+                SFX.send();
+                setMoodTemp('happy', 700);
+            } else if (data.type === 'undo_done' || data.type === 'undo_partial') {
+                finishUndoResult(data);
+            }
+        };
+    }
+
+    function updateCharCount() { document.getElementById('charCount').textContent = `已发 ${sessionCharsSent} 字`; }
+
+    // ================= 弹窗与设置 =================
+    function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+    document.getElementById('helpBtn').onclick = () => openModal('helpModal');
+    document.getElementById('settingsBtn').onclick = () => openModal('settingsModal');
+    document.querySelectorAll('.modal-overlay').forEach(el => el.onclick = (e) => { if (e.target === el) closeModal(el.id); });
+    document.getElementById('clearBtn').onclick = () => performClearWithBlur();
+
+    document.getElementById('advToggle').onclick = function () {
+        const open = document.getElementById('advPanel').classList.toggle('open');
+        this.textContent = open ? '▾ 高级选项' : '▸ 高级选项';
+    };
+
+    const debounceDelayInput = document.getElementById('debounceDelay');
+    const historyMaxInput = document.getElementById('historyMax');
+    const paraGapInput = document.getElementById('paraGap');
+    const detectKeyboardInput = document.getElementById('detectKeyboard');
+
+    // 数值范围保护：防止误填负数/超大值导致不发送或定时器异常
+    function clampNum(v, min, max, def) {
+        const n = parseInt(v, 10);
+        if (isNaN(n)) return def;
+        return Math.min(max, Math.max(min, n));
+    }
+    function safeStore(key, val) { try { localStorage.setItem(key, val); } catch (_) {} }
+
+    function saveSettings() {
+        safeStore('debounceDelay', String(clampNum(debounceDelayInput.value, 100, 3000, 400)));
+        safeStore('historyMax', String(clampNum(historyMaxInput.value, 5, 200, 20)));
+        safeStore('paraGap', String(clampNum(paraGapInput.value, 1, 30, 2)));
+        safeStore('detectKeyboard', String(detectKeyboardInput.checked));
+    }
+    function loadSettings() {
+        try {
+            debounceDelayInput.value = clampNum(localStorage.getItem('debounceDelay'), 100, 3000, 400);
+            historyMaxInput.value = clampNum(localStorage.getItem('historyMax'), 5, 200, 20);
+            paraGapInput.value = clampNum(localStorage.getItem('paraGap'), 1, 30, 2);
+            const s3 = localStorage.getItem('detectKeyboard');
+            if (s3 !== null) detectKeyboardInput.checked = s3 === 'true';
+            soundFxInput.checked = localStorage.getItem('soundFx') === 'true';
+        } catch (_) {}
+    }
+    [debounceDelayInput, historyMaxInput, paraGapInput].forEach(el => el.addEventListener('change', () => {
+        if (el === debounceDelayInput) el.value = clampNum(el.value, 100, 3000, 400);
+        if (el === paraGapInput) el.value = clampNum(el.value, 1, 30, 2);
+        if (el === historyMaxInput) el.value = clampNum(el.value, 5, 200, 20);
+        saveSettings();
+    }));
+    detectKeyboardInput.addEventListener('change', () => {
+        saveSettings();
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'config', detectKeyboard: detectKeyboardInput.checked }));
+    });
+    soundFxInput.addEventListener('change', () => { safeStore('soundFx', String(soundFxInput.checked)); SFX.ok(); });
+    loadSettings();
+
+    // ================= 输入同步 =================
+    let lastSentText = '', ignoreLength = 0;
+    let debounceTimer = null, enterConfirmTimer = null;
+    let composing = false;
+    let paraTimer = null, paraHoldArm = false;
+    let undoSentBusy = false, pendingUndo = null, undoBusyTimer = null;
+
+    function clearAutoParaTimer() {
+        if (paraTimer) { clearTimeout(paraTimer); paraTimer = null; }
+        timer.textContent = '';
+    }
+
+    function resetInputState() {
+        manualTyping = false;
+        if (!moodTimer) refreshBaseMood();
+        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
+        clearAutoParaTimer();
+        timer.textContent = '';
+        sendHint.textContent = '自动实时上屏';
+    }
+    function performClear(fromServer) {
+        if (enterConfirmTimer) { clearTimeout(enterConfirmTimer); enterConfirmTimer = null; }
+        // 本地点清空/回车：补发防抖期内尚未发出的尾音，避免丢掉最后几个字。
+        // 服务端（F9/托盘）发来的 clear_with_blur：服务端基线已经复位，此时绝不能再把
+        // 手机里尚未发送的全文当 diff 发回去，否则会把旧内容整段重新打到电脑上。
+        if (!fromServer) sendTextDiff();
+        input.value = ''; ignoreLength = 0; lastSentText = '';
+        resetInputState();
+        if (!fromServer && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'reset' }));
+        setMoodTemp('idle', 600);
+        SFX.clear();
+    }
+    function performClearWithBlur(fromServer) { performClear(!!fromServer); input.blur(); }
+
+    function scheduleSend() {
+        manualTyping = true;
+        refreshBaseMood();
+        const delay = clampNum(debounceDelayInput.value, 100, 3000, 400);
+        sendHint.textContent = `停顿 ${(delay / 1000).toFixed(1)}s 后送信`;
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            manualTyping = false;
+            sendHint.textContent = '自动实时上屏';
+            sendTextDiff();
+            if (!moodTimer) refreshBaseMood();
+        }, delay);
+    }
+
+    input.addEventListener('input', () => {
+        if (composing) { if (debounceTimer) clearTimeout(debounceTimer); return; }
+        scheduleSend();
+    });
+    input.addEventListener('compositionstart', () => { composing = true; });
+    input.addEventListener('compositionend', () => { composing = false; scheduleSend(); });
+
+    function sendTextDiff() {
+        const full = input.value;
+        if (full.length < ignoreLength) ignoreLength = full.length;
+        const effective = full.substring(ignoreLength);
+        if (effective === lastSentText) return;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'diff', newText: effective }));
+            lastSentText = effective;
+            if (effective && !paraHoldArm) armAutoPara();
+        }
+    }
+
+    input.addEventListener('keydown', (e) => {
+        // 输入法组合期间（中文拼音选词回车）不处理，避免把确认候选误当成发送清空
+        if (e.isComposing || composing) return;
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (enterConfirmTimer) clearTimeout(enterConfirmTimer);
+            const snapshot = input.value;
+            enterConfirmTimer = setTimeout(() => {
+                enterConfirmTimer = null;
+                if (input.value !== snapshot) return;
+                performClear(false);
+            }, 300);
+        }
+    });
+
+    authBtn.onclick = submitCode;
+    authCodeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitCode(); });
+
+    initAuth();
+    window.addEventListener('load', () => setTimeout(() => { if (authOverlay.style.display === 'none') input.focus(); }, 150));
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || authRequired) return;
+        if (!ws || (ws.readyState !== WebSocket.OPEN && ws.readyState !== WebSocket.CONNECTING)) connect();
+        else if (ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify({ type: 'ping' })); sendTextDiff(); }
+    });
+
+    // ================= 发送历史 =================
+    const HISTORY_KEY = 'catdb_history';
+    const historyPanel = document.getElementById('historyPanel');
+    const historyList = document.getElementById('historyList');
+
+    function getHistoryMax() { return clampNum(localStorage.getItem('historyMax'), 5, 200, 20); }
+    let historyCache = null;
+    function loadHistory() {
+        if (historyCache === null) {
+            try { const a = JSON.parse(localStorage.getItem(HISTORY_KEY)); historyCache = Array.isArray(a) ? a : []; } catch (_) { historyCache = []; }
+        }
+        return historyCache.slice();
+    }
+    function saveHistory(list) {
+        historyCache = list.slice();
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch (_) {}
+    }
+    window.addEventListener('storage', (e) => {
+        if (e.key === HISTORY_KEY || e.key === null) {
+            historyCache = null;
+            renderHistory();
+        }
+    });
+
+    const MERGE_WINDOW = 15000;
+    function addHistory(text) {
+        if (!text || !text.trim()) return;
+        let list = loadHistory();
+        const now = Date.now(), last = list[list.length - 1];
+        const isAppend = last && (now - last.ts) < MERGE_WINDOW && lastSentText.endsWith(text) && lastSentText.length > text.length;
+        if (isAppend) list[list.length - 1] = { text: last.text + text, ts: now };
+        else if (last && last.text === text) last.ts = now;
+        else list.push({ text, ts: now });
+        const max = getHistoryMax();
+        if (list.length > max) list = list.slice(-max);
+        saveHistory(list);
+        renderHistory();
+    }
+    function removeHistory(idx) { const list = loadHistory(); list.splice(idx, 1); saveHistory(list); renderHistory(); }
+    function timeStr(ts) {
+        const d = new Date(ts), p = n => (n < 10 ? '0' : '') + n;
+        return `${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+    function renderHistory() {
+        const list = loadHistory();
+        const cnt = document.getElementById('historyCount');
+        if (cnt.textContent !== String(list.length)) cnt.textContent = list.length;
+        // 面板收起时列表不可见：只更新数量角标，不重复构建几十行隐藏 DOM；展开时再立即渲染
+        if (!historyPanel.classList.contains('open')) return;
+        historyList.innerHTML = '';
+        if (!list.length) {
+            const empty = document.createElement('div');
+            empty.className = 'history-empty';
+            empty.textContent = '还没有送出的信，猫咪等着你开口喵';
+            historyList.appendChild(empty);
+            return;
+        }
+        const frag = document.createDocumentFragment();
+        for (let i = list.length - 1; i >= 0; i--) {
+            const item = list[i];
+            const row = document.createElement('div'); row.className = 'history-item';
+            const tx = document.createElement('div'); tx.className = 'history-text';
+            tx.textContent = item.text.replace(/\n/g, ' ↵ '); tx.title = '点击重新发送';
+            tx.onclick = () => resendText(item.text);
+            const bottom = document.createElement('div'); bottom.className = 'history-bottom';
+            const time = document.createElement('span'); time.className = 'history-time'; time.textContent = timeStr(item.ts);
+            const actions = document.createElement('div'); actions.className = 'history-actions';
+            const btnResend = document.createElement('button'); btnResend.className = 'btn-mini resend'; btnResend.textContent = '重发';
+            btnResend.onclick = () => resendText(item.text);
+            const btnUndo = document.createElement('button'); btnUndo.className = 'btn-mini undo'; btnUndo.textContent = '撤回';
+            btnUndo.onclick = () => undoText(item.text, i);
+            actions.append(btnResend, btnUndo);
+            bottom.append(time, actions);
+            row.append(tx, bottom);
+            frag.appendChild(row);
+        }
+        historyList.appendChild(frag);
+    }
+    function resendText(text) {
+        if (!text) return;
+        input.value += text; input.scrollTop = input.scrollHeight;
+        sendTextDiff();
+        showToast('猫又把这句叼了一遍');
+    }
+    function undoText(text, idx) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) { showToast('未连接，暂时撤不了'); return; }
+        if (undoSentBusy) return;
+        undoSentBusy = true;
+        // 等服务端确认后再改本地状态：盲目乐观删改会在“该句不在基线/电脑介入忽略区”时破坏 ignoreLength 对齐。
+        pendingUndo = { text, idx, snapInput: input.value, snapLastSent: lastSentText };
+        ws.send(JSON.stringify({ type: 'undo', text }));
+        SFX.clear();
+        clearTimeout(undoBusyTimer);
+        undoBusyTimer = setTimeout(() => {
+            undoBusyTimer = null;
+            undoSentBusy = false;
+            pendingUndo = null;
+            showToast('撤回未收到电脑确认，请检查连接');
+        }, 3000);
+    }
+
+    function finishUndoResult(data) {
+        const p = pendingUndo;
+        pendingUndo = null;
+        undoSentBusy = false;
+        if (undoBusyTimer) { clearTimeout(undoBusyTimer); undoBusyTimer = null; }
+
+        const found = typeof data.found === 'boolean' ? data.found : (data.type !== 'undo_partial');
+        if (!found) {
+            // 该句不在当前电脑基线（例如电脑介入后被翻篇的旧段）：不动手机文字、不动 ignoreLength、不删历史。
+            showToast('这句不在当前电脑基线里，未改动电脑文字');
+            return;
+        }
+
+        const newBase = typeof data.text === 'string' ? data.text : lastSentText;
+        const undoneText = p ? p.text : '';
+        if (undoneText) {
+            const list = loadHistory();
+            let target = -1;
+            if (p && p.idx >= 0 && p.idx < list.length && list[p.idx].text === undoneText) target = p.idx;
+            else {
+                for (let i = list.length - 1; i >= 0; i--) { if (list[i].text === undoneText) { target = i; break; } }
+            }
+            if (target >= 0) removeHistory(target);
+        }
+
+        if (data.type === 'undo_partial') {
+            // 中间块：服务端已扣减基线但未退格电脑；只删手机有效区内的对应文本，不动 ignoreLength 忽略前缀。
+            if (p && lastSentText === p.snapLastSent) {
+                lastSentText = newBase;
+                if (input.value === p.snapInput) {
+                    const eff = input.value.slice(ignoreLength);
+                    const pos = eff.indexOf(undoneText);
+                    if (pos >= 0) input.value = input.value.slice(0, ignoreLength) + eff.slice(0, pos) + eff.slice(pos + undoneText.length);
+                }
+            }
+            showToast('已从手机移除，电脑中间那句请手动删掉');
+            return;
+        }
+
+        // undo_done：电脑端已完成精准退格。
+        if (p && lastSentText === p.snapLastSent) {
+            // 等待期间未发出新 diff：lastSentText 以服务端撤回后的真实基线为准（下次 diff 由服务端按此基线计算）。
+            lastSentText = newBase;
+            if (input.value === p.snapInput) {
+                // 输入框也未被改动：保留 ignoreLength 前缀，以及点击前已敲入但尚未发出的尾音，避免误删未发送文字
+                const eff = input.value.slice(ignoreLength);
+                const extra = eff.startsWith(p.snapLastSent) ? eff.slice(p.snapLastSent.length) : '';
+                input.value = input.value.slice(0, ignoreLength) + newBase + extra;
+            }
+        }
+        // 若期间已发出新 diff 或继续改过文字：不覆盖新输入，后续已发出的 diff 在服务端按序计算并收敛。
+        showToast('已撤回末尾内容');
+    }
+
+    let toastEl = null, toastTimer = null;
+    function showToast(msg) {
+        if (!toastEl || !toastEl.parentNode) {
+            toastEl = document.createElement('div');
+            toastEl.className = 'pixel-toast';
+            document.body.appendChild(toastEl);
+        }
+        toastEl.textContent = msg;
+        toastEl.style.display = 'block'; toastEl.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { if (toastEl) toastEl.style.display = 'none'; }, 1800);
+    }
+
+    document.getElementById('historyBtn').onclick = () => {
+        const open = historyPanel.classList.toggle('open');
+        document.getElementById('historyArrow').textContent = open ? '▲' : '▼';
+        if (open) renderHistory();
+    };
+    renderHistory();
+
+    // Service Worker（局域网 http 下浏览器自动跳过，不影响功能）
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+    }
+
+    // ================= 快捷短语 =================
+    const PHRASE_KEY = 'catdb_phrases', PHRASE_MAX = 12;
+    const phraseStrip = document.getElementById('phraseStrip');
+    const phraseScroll = document.getElementById('phraseScroll');
+    const phraseList = document.getElementById('phraseList');
+    const phraseInput = document.getElementById('phraseInput');
+
+    function loadPhrases() {
+        try { const a = JSON.parse(localStorage.getItem(PHRASE_KEY)); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+    }
+    function savePhrases(list) { try { localStorage.setItem(PHRASE_KEY, JSON.stringify(list)); } catch (_) {} }
+    function renderPhrases() {
+        const list = loadPhrases();
+        phraseScroll.innerHTML = '';
+        list.forEach(p => {
+            const c = document.createElement('button'); c.className = 'phrase-chip'; c.textContent = p;
+            c.onclick = () => sendPhrase(p);
+            phraseScroll.appendChild(c);
+        });
+        phraseStrip.classList.toggle('open', list.length > 0);
+
+        phraseList.innerHTML = '';
+        list.forEach((p, i) => {
+            const row = document.createElement('div'); row.className = 'pitem';
+            const tx = document.createElement('span'); tx.className = 'ptext'; tx.textContent = p;
+            tx.onclick = () => sendPhrase(p);
+            const del = document.createElement('button'); del.className = 'pdel'; del.textContent = '删除';
+            del.onclick = () => removePhrase(i);
+            row.append(tx, del);
+            phraseList.appendChild(row);
+        });
+    }
+    function sendPhrase(text) {
+        if (!text) return;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'inject', text }));
+            flyMail(); SFX.send();
+            showToast('短语已直接发去电脑');
+        } else {
+            input.value += text; input.scrollTop = input.scrollHeight;
+            showToast('未连接，先放进输入框里了');
+        }
+    }
+    function addPhrase() {
+        const v = phraseInput.value.trim();
+        if (!v) return;
+        let list = loadPhrases();
+        if (list.includes(v)) { phraseInput.value = ''; return; }
+        list.push(v);
+        if (list.length > PHRASE_MAX) list = list.slice(-PHRASE_MAX);
+        savePhrases(list);
+        phraseInput.value = '';
+        renderPhrases();
+    }
+    function removePhrase(idx) { const list = loadPhrases(); list.splice(idx, 1); savePhrases(list); renderPhrases(); }
+    document.getElementById('addPhraseBtn').onclick = addPhrase;
+    phraseInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addPhrase(); } });
+
+    // ================= 自动分段 =================
+    const autoparaInput = document.getElementById('autopara');
+    function getParaGap() { return clampNum(paraGapInput.value, 1, 30, 2) * 1000; }
+    function armAutoPara() {
+        if (!autoparaInput.checked) return;
+        if (paraTimer) clearTimeout(paraTimer);
+        const armedFor = lastSentText; // 记录本次计时对应的已同步文本
+        timer.textContent = `自动分段计时中 (${paraGapInput.value}s)`;
+        paraTimer = setTimeout(() => {
+            paraTimer = null; timer.textContent = '';
+            const eff = input.value.substring(ignoreLength);
+            // 二次确认文本状态未变：期间若清空、电脑介入或改字，绝不用旧计时器塞换行
+            if (autoparaInput.checked && armedFor !== '' && lastSentText === armedFor && eff === armedFor && ws && ws.readyState === WebSocket.OPEN) {
+                paraHoldArm = true; input.value += '\n'; sendTextDiff(); paraHoldArm = false;
+                showToast('已自动分段 ↵');
+            }
+        }, getParaGap());
+    }
+    (function loadF() {
+        try { const p = localStorage.getItem('autopara'); if (p !== null) autoparaInput.checked = p === 'true'; } catch (_) {}
+        renderPhrases();
+    })();
+    autoparaInput.addEventListener('change', () => {
+        safeStore('autopara', String(autoparaInput.checked));
+        if (!autoparaInput.checked) { if (paraTimer) clearTimeout(paraTimer); timer.textContent = ''; }
+    });
+    </script>
+</body>
+</html>
