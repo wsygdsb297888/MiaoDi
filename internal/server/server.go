@@ -4,6 +4,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -40,6 +41,11 @@ type Deps struct {
 	qrCode    string
 	qrDataURL string
 	qrExpire  time.Time
+
+	// 控制页事件订阅（SSE）：托盘刷新二维码/验证码后立即推给已打开的
+	// 控制页，不必等下一次 3 秒轮询。
+	statusSubMu sync.Mutex
+	statusSubs  map[chan struct{}]struct{}
 
 	// inputCh 输入操作串行队列（见 runInputWorker）。
 	inputCh    chan inputOp
@@ -221,6 +227,7 @@ func NewDeps(cfg *config.Config, authMgr *auth.Manager) *Deps {
 		workerDone: make(chan struct{}),
 		hbStop:     make(chan struct{}),
 		hbDone:     make(chan struct{}),
+		statusSubs: map[chan struct{}]struct{}{},
 	}
 	go d.runInputWorker()
 	go d.runHeartbeat()
@@ -320,6 +327,7 @@ func SetupRoutes(mux *http.ServeMux, deps *Deps) {
 	// 一旦泄露给局域网内其他设备即等于绕过验证码认证（扫码直连）。
 	mux.Handle("GET /__status", localOnly(handleStatus(deps)))
 	mux.Handle("GET /__status/", localOnly(handleStatus(deps)))
+	mux.Handle("GET /__events", localOnly(handleStatusEvents(deps)))
 	mux.Handle("GET /__page", localOnly(http.HandlerFunc(handleControlPage)))
 	mux.Handle("POST /api/qr/refresh", localOnly(handleQRRefresh(deps)))
 	mux.HandleFunc("GET /ws", handleWS(deps))
@@ -508,6 +516,85 @@ func handleQRRefresh(deps *Deps) http.HandlerFunc {
 		deps.InvalidateQR()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	}
+}
+
+// handleStatusEvents 控制页事件流（SSE）。
+//
+// 托盘菜单/控制页按钮刷新二维码或验证码后，服务端通过这里立刻通知
+// 已打开的控制页重新拉取 /__status；旧实现只能干等 3 秒轮询，用户感知就是
+// “点了刷新要等一会儿才变”。仅本机可访问（与 /__status 同样受 localOnly 保护）。
+func handleStatusEvents(deps *Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+			return
+		}
+		h := w.Header()
+		noCacheHeaders(h)
+		h.Set("Content-Type", "text/event-stream; charset=utf-8")
+		h.Set("Connection", "keep-alive")
+		h.Set("X-Accel-Buffering", "no")
+
+		ch := make(chan struct{}, 1)
+		deps.subscribeStatus(ch)
+		defer deps.unsubscribeStatus(ch)
+
+		// 首包立即冲刷，浏览器立即确认连接建立
+		if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
+			return
+		}
+		flusher.Flush()
+
+		ticker := time.NewTicker(20 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-ch:
+				if _, err := fmt.Fprint(w, "event: update\ndata: refresh\n\n"); err != nil {
+					return
+				}
+				flusher.Flush()
+			case <-ticker.C:
+				// 心跳注释行，避免代理/防火墙空闲断开
+				if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+					return
+				}
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+// subscribeStatus / unsubscribeStatus / notifyStatusChanged 维护控制页 SSE 订阅表。
+func (d *Deps) subscribeStatus(ch chan struct{}) {
+	d.statusSubMu.Lock()
+	if d.statusSubs == nil {
+		d.statusSubs = make(map[chan struct{}]struct{})
+	}
+	d.statusSubs[ch] = struct{}{}
+	d.statusSubMu.Unlock()
+}
+
+func (d *Deps) unsubscribeStatus(ch chan struct{}) {
+	d.statusSubMu.Lock()
+	delete(d.statusSubs, ch)
+	d.statusSubMu.Unlock()
+}
+
+// notifyStatusChanged 非阻塞唤醒全部已连接控制页；订阅者 channel 带 1 缓冲，
+// 连续多次刷新会合并成一次 UI 重拉。
+func (d *Deps) notifyStatusChanged() {
+	d.statusSubMu.Lock()
+	for ch := range d.statusSubs {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	d.statusSubMu.Unlock()
 }
 
 // handleControlPage 控制页 HTML。
@@ -870,6 +957,8 @@ func (d *Deps) InvalidateQR() {
 	if d.Auth != nil {
 		d.Auth.RevokeQRTokens()
 	}
+	// 已打开的控制页立即重拉 /__status（SSE），不必等 3 秒轮询
+	d.notifyStatusChanged()
 }
 
 // DetectKeyboardAny 任一连接开启"检测电脑键盘"。

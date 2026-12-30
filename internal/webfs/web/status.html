@@ -341,13 +341,17 @@ themeBtn.onclick = () => {
 const $ = id => document.getElementById(id);
 let lastAddrs = [], lastAddr = '', selectedIP = '';
 let lastIpTabsKey = null, lastCodeText = null;
+let refreshSeq = 0;
 function setText(el, v) { const s = String(v); if (el.textContent !== s) el.textContent = s; }
 
 async function refresh() {
+    const seq = ++refreshSeq;
     try {
         const url = '/__status' + (selectedIP ? ('?ip=' + encodeURIComponent(selectedIP)) : '');
         const r = await fetch(url, { cache: 'no-store' });
         const d = await r.json();
+        // 已有更新的刷新发起（例如托盘刷新的 SSE 推送）→ 丢弃旧响应，避免旧二维码覆盖新码
+        if (seq !== refreshSeq) return;
 
         if (d.no_network) {
             setText($('addr'), '未检测到局域网地址');
@@ -443,6 +447,12 @@ $('refreshBtn').onclick = () => {
 
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+// 服务端推送：托盘/按钮刷新二维码、验证码后立即重拉状态，不用等 3 秒轮询。
+// EventSource 断线会自动重连；不支持时退回上面的轮询。
+if (window.EventSource) {
+    const sse = new EventSource('/__events');
+    sse.addEventListener('update', () => { if (!document.hidden) refresh(); });
+}
 // 控制页切到后台标签页时暂停动画与轮询，切回时立即刷新一次（省浏览器 CPU 与请求）
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

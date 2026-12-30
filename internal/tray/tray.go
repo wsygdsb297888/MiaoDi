@@ -10,6 +10,8 @@ package tray
 
 import (
 	_ "embed"
+	"os"
+	"strings"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -21,7 +23,17 @@ var iconICO []byte
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 const valueName = `CatDB`
 
+// normalizeRunPath 去掉命令行首尾空白与包裹引号，统一斜杠/大小写比较。
+func normalizeRunPath(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.Trim(s, `"`)
+	return strings.ToLower(strings.ReplaceAll(s, "/", `\`))
+}
+
 // AutostartEnabled 查询开机自启是否已开启。
+// 不仅要看注册表值是否存在，还要核对它指向当前正在运行的可执行文件：
+// 否则软件换过目录后会残留旧路径，菜单却一直显示已勾选，实际开机启动的是旧程序
+// 甚至什么都不启动。
 func AutostartEnabled() bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
 	if err != nil {
@@ -29,7 +41,14 @@ func AutostartEnabled() bool {
 	}
 	defer k.Close()
 	v, _, err := k.GetStringValue(valueName)
-	return err == nil && v != ""
+	if err != nil || strings.TrimSpace(v) == "" {
+		return false
+	}
+	exe, err := os.Executable()
+	if err != nil || exe == "" {
+		return true // 拿不到自身路径时退回“非空即开启”，避免误报关闭
+	}
+	return normalizeRunPath(v) == normalizeRunPath(exe)
 }
 
 // SetAutostart 设置/取消开机自启。

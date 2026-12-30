@@ -10,8 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
-	"runtime"
 	"runtime/debug"
 	"time"
 
@@ -75,6 +73,26 @@ func main() {
 		startPort = config.DefaultPort
 		logf("⚠️  端口配置 %d 无效，已改用默认端口 %d", cfg.Port, startPort)
 	}
+
+	// ---- 单实例保护 ----
+	// 托盘常驻程序重复双击启动会产生两个托盘图标、第二个实例自动换到 5001 端口，
+	// 用户看到的控制页属于旧实例时，点新实例托盘里的“刷新二维码”自然毫无反应。
+	// 已有实例时直接把已运行实例的控制页拉到前台，然后退出本次启动。
+	if shouldStartTray(os.Getenv) {
+		releaseInstance, alreadyRunning := acquireSingleInstance()
+		if alreadyRunning {
+			if u := findRunningControlURL(startPort, 16); u != "" {
+				if err := openBrowser(u); err != nil {
+					logf("⚠️ 打开已运行实例的控制页失败: %v", err)
+				}
+			} else {
+				logf("ℹ️ 喵递已在运行，未重复启动（可左键点击系统托盘图标打开控制页）")
+			}
+			return
+		}
+		defer releaseInstance()
+	}
+
 	var ln net.Listener
 	port := startPort
 	for port <= 65535 {
@@ -148,10 +166,16 @@ func main() {
 
 	// ---- 托盘（尽力而为） ----
 	tray.SetCallbacks(tray.Callbacks{
-		OpenControl: func() { openBrowser(controlURL()) },
+		OpenControl: func() {
+			if err := openBrowser(controlURL()); err != nil {
+				logf("⚠️ 打开控制页失败: %v", err)
+			}
+		},
 		CopyAddress: func() {
 			// 动态读取当前网卡地址：启动后再连 Wi-Fi、切换网络或启动时未联网，
 			// 复制到的都应是最新地址，而不是启动瞬间缓存的旧值。
+			// LocalIPs 自带 30s 缓存，这里必须先失效缓存，否则刚换网络会复制到旧 IP。
+			netutil.InvalidateCache()
 			addr := accessAddrFromIPs(netutil.LocalIPs(), cfgRef.Port)
 			if addr == "" {
 				logf("⚠️ 无可用局域网地址，请先连接网络")
@@ -190,7 +214,12 @@ func main() {
 			}
 		},
 		AutostartEnabled: func() bool { return tray.AutostartEnabled() },
-		Quit:             func() { exit(0) },
+		Quit: func() {
+			// 先走 systray 退出流程：销毁隐藏窗口、删除托盘图标，避免留下幽灵图标；
+			// exit(0) 兜底确保进程退出。
+			tray.Quit()
+			exit(0)
+		},
 	})
 	if shouldStartTray(os.Getenv) {
 		go tray.Start()
@@ -204,7 +233,9 @@ func main() {
 	if os.Getenv("CATDB_NO_BROWSER") == "" {
 		go func() {
 			time.Sleep(500 * time.Millisecond)
-			openBrowser(controlURL())
+			if err := openBrowser(controlURL()); err != nil {
+				logf("⚠️ 打开控制页失败: %v", err)
+			}
 		}()
 	}
 
@@ -240,20 +271,6 @@ var cfgRef *config.Config
 func controlURL() string {
 	port := cfgRef.Port
 	return fmt.Sprintf("http://127.0.0.1:%d/__page", port)
-}
-
-// openBrowser 用系统默认浏览器打开 url。
-func openBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		cmd = exec.Command("open", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	_ = cmd.Start()
 }
 
 // copyToClipboard 复制文本到剪贴板（托盘菜单用，走 Win32 剪贴板，不闪黑框）。

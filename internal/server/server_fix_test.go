@@ -1,10 +1,72 @@
 package server
 
 import (
+	"bufio"
+	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
+
+// 控制页 SSE 必须在 InvalidateQR 后立即收到 update 事件（托盘刷新二维码/验证码
+// 不用再等 3 秒轮询）。
+func TestStatusEventsPushOnInvalidateQR(t *testing.T) {
+	srv, deps := newTestServer(t, true)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+"/__events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("/__events 状态码 = %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
+		t.Fatalf("/__events Content-Type = %q", ct)
+	}
+
+	lines := make(chan string, 32)
+	go func() {
+		defer close(lines)
+		rd := bufio.NewReader(resp.Body)
+		for {
+			line, err := rd.ReadString('\n')
+			if err != nil {
+				return
+			}
+			lines <- strings.TrimRight(line, "\r\n")
+		}
+	}()
+
+	waitLine := func(want string) {
+		t.Helper()
+		deadline := time.After(2 * time.Second)
+		for {
+			select {
+			case line, ok := <-lines:
+				if !ok {
+					t.Fatalf("SSE 流提前结束，未等到 %q", want)
+				}
+				if line == want {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("SSE 在 2s 内未收到 %q", want)
+			}
+		}
+	}
+
+	waitLine(": connected")
+	go deps.InvalidateQR()
+	waitLine("event: update")
+}
 
 // 刷新二维码必须让旧二维码 Token 失效，但不应踢掉已连接的手机。
 func TestInvalidateQRRevokesUnusedTokens(t *testing.T) {
